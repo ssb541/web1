@@ -63,11 +63,17 @@
   const portraits = {};
   function portrait(kind, key) {
     const id = kind + key; if (portraits[id]) return portraits[id];
-    const cvs = document.createElement('canvas'), isP = kind === 'p';
-    cvs.width = isP ? 80 : 72; cvs.height = isP ? 96 : 72;
-    const c = cvs.getContext('2d');
-    if (isP) ART.person(c, key, 40, 52, 1.2, { seed: 1 }); else ART.enemy(c, key, 36, 38, key.startsWith('boss') ? 50 : 40, 1.2, { moving: false });
-    return (portraits[id] = cvs.toDataURL());
+    const isP = kind === 'p';
+    const w = isP ? 80 : 72, h = isP ? 96 : 72;
+    let cvs = ART.portraitCanvas(kind, key, w, h);      // 픽셀 도트 PNG (로드 완료 시)
+    if (!cvs) {
+      cvs = document.createElement('canvas'); cvs.width = w; cvs.height = h;
+      const c = cvs.getContext('2d');
+      if (isP) ART.person(c, key, 40, 52, 1.2, { seed: 1 }); else ART.enemy(c, key, 36, 38, key.startsWith('boss') ? 50 : 40, 1.2, { moving: false });
+    }
+    const url = cvs.toDataURL();
+    if (ART.spritesReady && ART.spritesReady()) portraits[id] = url;   // 스프라이트 로드 전엔 캐시하지 않음
+    return url;
   }
   const pImg = (key, cls) => `<img class="${cls || 'pt'}" alt="" src="${portrait('p', key)}">`;
   const eImg = (key, cls) => `<img class="${cls || 'pe'}" alt="" src="${portrait('e', key)}">`;
@@ -806,6 +812,12 @@
 
   // 테스트/디버그용 훅
   window.__mw = { get G() { return G; }, get B() { return B; }, M, startRun, startBattle, refresh, setSpeed(n) { speed = n; } };
+
+  // 픽셀 도트 PNG 로드 → 초상화 캐시 비우고 화면 다시 그리기
+  if (ART.loadSprites) ART.loadSprites(() => {
+    Object.keys(portraits).forEach(k => { delete portraits[k]; });
+    if (G && (G.phase === 'prep' || G.phase === 'draft')) refresh();
+  });
 
   $('bMute').textContent = muted ? '🔇' : '🔊';
   showTitle();

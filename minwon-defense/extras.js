@@ -193,6 +193,7 @@
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   function drawJournal(G, outcome) {
     const cvs = document.createElement('canvas'); cvs.width = 720; cvs.height = 1040; const c = cvs.getContext('2d');
+    c.imageSmoothingEnabled = false;   // 픽셀 도트 스프라이트가 뭉개지지 않게
     const F = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
     const txt = (t, x, y, size, col, al, wt) => { c.font = `${wt || 'bold'} ${size}px ${F}`; c.textAlign = al || 'left'; c.textBaseline = 'middle'; c.fillStyle = col || '#fff'; c.fillText(t, x, y); };
     const bg = c.createLinearGradient(0, 0, 0, 1040); bg.addColorStop(0, '#2c3a66'); bg.addColorStop(1, '#171c2a'); c.fillStyle = bg; c.fillRect(0, 0, 720, 1040);

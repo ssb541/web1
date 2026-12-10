@@ -86,10 +86,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 }
 
 #main{display:flex;flex-direction:column;gap:6px}
-.pt{display:block;image-rendering:auto}
+.pt{display:block;image-rendering:pixelated}
 .pt.sm{width:40px;height:48px;object-fit:contain}
 .pt.big{width:60px;height:72px;object-fit:contain}
-.pe{width:26px;height:26px;object-fit:contain;vertical-align:middle;margin-right:2px}
+.pe{width:26px;height:26px;object-fit:contain;vertical-align:middle;margin-right:2px;image-rendering:pixelated}
 .pe.tk{width:24px;height:24px;margin-right:6px}
 #ticker div{display:flex;align-items:center}
 .ucard{font-size:0}
@@ -171,7 +171,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .badge.live{background:#1f6b45;color:#c8ffe0}
 .inp{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:inherit;font:inherit;width:100%;box-sizing:border-box}
 textarea.inp{min-height:64px;resize:vertical;font-size:12px}
-.jcard{width:100%;max-width:360px;display:block;margin:6px auto;border-radius:12px}
+.jcard{width:100%;max-width:360px;display:block;margin:6px auto;border-radius:12px;image-rendering:pixelated}
 .pt.big2{width:64px;height:64px}
 
 /* 면접: 이력서 카드 */
