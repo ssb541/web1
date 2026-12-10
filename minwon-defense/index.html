@@ -21,6 +21,8 @@
       </div>
       <div id="relicRow" class="relics"></div>
       <div class="ctrl">
+        <button id="bCodex" class="mini" title="도감">📖</button>
+        <button id="bHub" class="mini" title="랭킹 · 레이드 · 합동 근무">🏆</button>
         <button id="bHelp" class="mini" title="게임 방법">❓</button>
         <button id="bSpeed" class="mini" title="전투 속도">x1</button>
         <button id="bMute" class="mini" title="소리">🔊</button>
@@ -50,6 +52,8 @@
         <button id="bMore" class="btn">📑 추가 면접 (3💰)</button>
         <button id="bSlot" class="btn">🪑 자리 +1 (6💰)</button>
         <button id="bGo" class="btn go">▶ 근무 시작</button>
+        <button id="bSk0" class="btn sk"><i class="cdfill"></i><span>📢 긴급 방송</span><small>이동속도 -50% · 3초</small></button>
+        <button id="bSk1" class="btn sk"><i class="cdfill"></i><span>☕ 커피 돌리기</span><small>체력 +25% · 공속 +30%</small></button>
       </div>
     </section>
     </div>
@@ -59,8 +63,11 @@
     </div>
     <div id="toast" hidden></div>
   </div>
+  <script src="config.js"></script>
   <script src="core.js"></script>
+  <script src="net.js"></script>
   <script src="art.js"></script>
   <script src="game.js"></script>
+  <script src="extras.js"></script>
 </body>
 </html>

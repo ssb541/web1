@@ -376,6 +376,7 @@
 
   function enemy(c, type, x, y, size, t, st) {
     st = st || {};
+    if (type === 'raid') type = 'boss3';
     const f = ENEMY_ART[type]; if (!f) return;
     const sc = size / 50, bounce = Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (st.moving === false ? 0 : 3);
     c.save();

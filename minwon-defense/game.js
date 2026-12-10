@@ -20,7 +20,8 @@
   const params = new URLSearchParams(location.search);
   if (params.get('seed')) M.setSeed(Number(params.get('seed')));
 
-  let G = null, B = null, sel = null, speed = 1, acc = 0, last = 0, tickerAt = 0;
+  let G = null, B = null, sel = null, speed = 1, acc = 0, last = 0, tickerAt = 0, side = null, wasDaily = false;
+  const todayStr = () => { const d = new Date(); return String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
   // 저장소가 막힌 환경에서도 게임이 켜지도록 안전하게 감쌉니다
   const mem = {};
   const store = {
@@ -73,8 +74,8 @@
 
   /* ---------------- 모달 ---------------- */
   const modal = $('modal'), box = $('modalBox');
-  function openModal(html) { box.innerHTML = html; modal.hidden = false; box.scrollTop = 0; }
-  function closeModal() { modal.hidden = true; box.innerHTML = ''; }
+  function openModal(html, cls) { box.className = 'box' + (cls ? ' ' + cls : ''); box.innerHTML = html; modal.hidden = false; box.scrollTop = 0; }
+  function closeModal() { modal.hidden = true; box.innerHTML = ''; box.className = 'box'; }
   const stars = (n) => '★'.repeat(n);
   const tagHtml = (tags) => tags.map(t => `<span>${t}</span>`).join('');
   const RAR = ['', '일반', '숙련', '에이스'];
@@ -100,12 +101,20 @@
         <b>5.</b> ${M.FINAL_DAY}일차 <b>입주자대표회의</b>를 막아내면 클리어!
       </div>
       <p class="sub center">최고 기록 ${best() ? best() + '일차' : '없음'} · 클리어 ${wins()}회</p>
-      <div class="row"><button class="btn go" id="mStart">▶ 첫 출근하기</button></div>`);
+      <div class="row"><button class="btn go" id="mStart">▶ 첫 출근하기</button></div>
+      <div class="row"><button class="btn" id="mDaily">📅 오늘의 당직 (${todayStr()})</button><button class="btn" id="mDex">📖 도감</button><button class="btn" id="mHub">🏆 랭킹·레이드</button></div>`);
     $('mStart').onclick = () => { sfx('start'); startRun(); };
+    $('mDaily').onclick = () => { sfx('start'); startRun({ daily: todayStr() }); };
+    $('mDex').onclick = () => window.MWX && MWX.openCodex(showTitle);
+    $('mHub').onclick = () => window.MWX && MWX.openHub(showTitle);
   }
 
-  function startRun() {
-    G = M.newGame(); M.startRun(G); B = null; sel = null;
+  function startRun(opts) {
+    opts = opts || {};
+    if (opts.daily) { M.setSeed(Number(opts.daily)); wasDaily = true; }
+    else if (wasDaily) { M.setSeed(params.get('seed') ? Number(params.get('seed')) : null); wasDaily = false; }
+    G = M.newGame(); if (opts.daily) G.dailySeed = String(opts.daily);
+    M.startRun(G); B = null; sel = null; side = null;
     closeModal(); beginDraft();
   }
 
@@ -115,34 +124,86 @@
     else enterPrep();
   }
 
+  /* ---------------- 면접: 이력서 카드 ---------------- */
+  const BIO = {
+    guard: ['경비 18년차', '이 단지 문단속은 제가 책임집니다.'], cleaner: ['미화 12년차', '바닥은 제가 닦고, 민원은 제가 쓸어요.'],
+    fix: ['시설 9년차', '고장 난 건 뭐든 고쳐봅니다.'], rookie: ['신입 (경력 없음)', '열정 하나는 자신 있습니다!'],
+    accountant: ['경리 15년차', '1원 단위까지 맞춥니다.'], counselor: ['상담 7년차', '일단 말씀부터 들어드릴게요.'],
+    safety: ['방재 11년차', '불은 나기 전에 끕니다.'], elec: ['전기 20년차', '두꺼비집은 제 손바닥 안에 있죠.'],
+    manager: ['관리소장 25년차', '민원은 결재로 정리합니다.'], gardener: ['조경 14년차', '잡초와 민원은 뿌리째 뽑습니다.'],
+    plumber: ['배관 8년차', '새는 데는 제가 압니다.'], patrol: ['야간순찰 3년차', '밤길은 제 담당입니다.'],
+    welder: ['용접 16년차', '불꽃 튀는 일이라면 맡겨주세요.'], it: ['전산 6년차', '껐다 켜 보셨어요?'],
+    purifier: ['위생 10년차', '시원한 물 한 잔 드시고 하세요.'], broadcaster: ['방송 5년차', '주민 여러분께 알려드립니다~'],
+  };
+  const ROW = ['뒷줄', '중간', '앞줄'];
+  const tagIcons = (tags) => tags.map(t => `<span>${(SYNERGY[t] && SYNERGY[t].icon) || ''}${t}</span>`).join('');
+  // 이 직원이 팀에 들어오면 무엇이 달라지는지 (시너지 · 특별 조합)
+  function joinInfo(key) {
+    const board = M.boardUnits(G);
+    if (board.some(u => u.key === key)) return [];
+    const G2 = Object.assign({}, G, { roster: board.concat([{ id: -1, key, star: 1, grade: 0, pos: { x: 0, y: 0 } }]) });
+    const out = [], s0 = M.synergyInfo(G), s1 = M.synergyInfo(G2);
+    s1.forEach((s, i) => {
+      const o = s0[i]; if (s.n === o.n) return;
+      const nxt = s.th[Math.min(s.lv, s.th.length - 1)], ic = (SYNERGY[s.tag].icon || '');
+      out.push(s.lv > o.lv ? `<span class="up">✨ ${ic}${s.tag} 시너지 발동 (${s.n}/${nxt})</span>` : `<span>${ic}${s.tag} ${o.n}→${s.n}/${nxt}</span>`);
+    });
+    const c0 = M.comboInfo(G), c1 = M.comboInfo(G2);
+    c1.forEach((c, i) => {
+      const o = c0[i]; if (c.n === o.n) return;
+      out.push(c.on ? `<span class="up">★ ${c.name} 완성!</span>` : `<span class="cb">★ ${c.name} ${o.n}→${c.n}/${c.keys.length}</span>`);
+    });
+    return out.slice(0, 5);
+  }
+  function resumeHtml(k) {
+    const d = UNITS[k], has = G.roster.find(u => u.key === k && u.star < 3), ok = M.canHire(G, k);
+    const m = has ? Math.pow(1.7, has.star) : 1, bio = BIO[k] || ['', ''];
+    const hp = Math.round(d.hp * m), atk = d.atk * m, dps = atk / d.itv;
+    const bar = (v, max) => `<i style="width:${Math.max(6, Math.min(100, v / max * 100))}%"></i>`;
+    const join = joinInfo(k);
+    return `<div class="card resume ${ok ? '' : 'dis'}" role="button" data-k="${k}" ${ok ? '' : 'disabled'}>
+      <div class="rs-head"><span>입 사 지 원 서</span><i class="stamp">${has ? '재지원' : '지원'}</i></div>
+      <div class="rs-top">
+        <div class="photo">${pImg(k, 'pt big')}</div>
+        <div class="rs-id"><b class="nm">${d.name}</b><div class="tg">${tagIcons(d.tags)}</div>
+          <div class="meta">희망 직급 <b>${RAR[d.rar]}</b> · ${bio[0]}</div>
+          <div class="meta">추천 위치 <b>${ROW[d.pref]}</b>${d.pref === 2 ? ' (탱커)' : d.pref === 0 ? ' (원거리 지원)' : ''}</div></div>
+      </div>
+      <div class="rs-quote">“${bio[1]}”</div>
+      <div class="rs-stats">
+        <div><label>체력</label><span class="bar hp">${bar(hp, 150)}</span><b>${hp}</b></div>
+        <div><label>공격력</label><span class="bar at">${bar(atk, 16)}</span><b>${atk.toFixed(1)}</b></div>
+        <div><label>초당 피해</label><span class="bar ds">${bar(dps, 12)}</span><b>${dps.toFixed(1)}</b></div>
+        <div><label>사거리</label><span class="bar rg">${bar(d.range, 200)}</span><b>${d.range}</b></div>
+      </div>
+      <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small>쿨타임 ${d.cd}초</small>` : '<small>상시</small>'}<p>${d.desc}</p></div>
+      ${join.length ? `<div class="rs-team"><label>🧩 합류하면</label>${join.join('')}</div>` : ''}
+      ${has ? `<div class="rs-note up">⭐ 이미 있는 직원이에요 → 승진 ${stars(has.star)} → ${stars(has.star + 1)} (능력치 ×1.7)</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
+    </div>`;
+  }
   function showDraft(opts, rerolled) {
     const first = G.day === 1;
-    const html = opts.map((k, i) => {
-      const has = G.roster.find(u => u.key === k && u.star < 3);
-      const ok = M.canHire(G, k);
-      const note = has ? `<span class="st">⭐ 승진! (${stars(has.star)} → ${stars(has.star + 1)})</span>` :
-        (ok ? '' : '<span class="st">자리 부족 · 먼저 퇴사시키세요</span>');
-      return `<button class="card" data-k="${k}" ${ok ? '' : 'disabled'}>${unitCardHtml(k, note)}</button>`;
-    }).join('');
     openModal(`
       <h2>📑 ${G.day}일차 면접</h2>
-      <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}이력서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold}</p>
-      <div class="cards">${html}</div>
+      <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}지원서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold} · 팀 ${G.roster.length}/${M.rosterCap(G)}명</p>
+      <div class="resumes">${opts.map(resumeHtml).join('')}</div>
       <div class="row">
         <button class="btn" id="mReroll" ${G.gold < 2 ? 'disabled' : ''}>🔄 다시 보기 (2💰)</button>
         <button class="btn" id="mSkip">건너뛰고 +3💰</button>
-      </div>`);
-    box.querySelectorAll('.card').forEach(b => b.onclick = () => {
+      </div>`, 'wide');
+    box.querySelectorAll('.resume').forEach(b => b.onclick = () => {
+      if (b.hasAttribute('disabled')) { toast('자리가 부족해요'); return; }
       const k = b.dataset.k; const r = M.hire(G, k);
       if (!r.ok) { toast('자리가 부족해요'); return; }
       sfx('hire'); G.draftsLeft--;
       toast(r.merged ? `${UNITS[k].name} 승진! ${stars(r.merged.star)}` : `${UNITS[k].name} 입사!`);
       closeModal(); refresh(); afterPick();
     });
-    $('mReroll').onclick = () => { if (G.gold >= 2) { G.gold -= 2; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3), true); } };
+    $('mReroll').onclick = () => { if (G.gold >= 2) { G.gold -= 2; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3), true); } };
     $('mSkip').onclick = () => { G.gold += 3; G.draftsLeft--; sfx('click'); closeModal(); refresh(); afterPick(); };
   }
   function afterPick() {
+    G.rr = 0;
     if (G.draftsLeft > 0) showDraft(M.draftOptions(G, 3)); else enterPrep();
   }
 
@@ -154,17 +215,24 @@
     if (G.phase !== 'prep') return;
     if (!M.boardUnits(G).length) { toast('배치된 직원이 없어요!'); return; }
     sfx('start'); sel = null;
+    store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
     B = M.createBattle(G); acc = 0; G.phase = 'battle';
     $('ticker').innerHTML = '';
     refresh();
   }
 
   function finishBattle() {
+    if (side) {
+      const s = side, bb = B; side = null; G = s.prevG; B = null; sfx(bb.over === 'lose' ? 'lose' : 'win'); refresh();
+      s.onEnd(bb); return;
+    }
+    B.units.forEach(u => { const r = G.roster.find(x => x.id === u.id); if (r) { r.kills = (r.kills || 0) + u.kills; r.dmg = (r.dmg || 0) + (u.dmg || 0); } });
     const res = M.applyDayResult(G, B);
     if (!res.win) {
       G.phase = 'over'; sfx('lose'); refresh();
       const prevBest = best();
       if (G.day > prevBest) store.set('mw_best', String(G.day));
+      const renderOver = () => {
       openModal(`
         <div class="title-art">😵</div>
         <h2 class="center">${G.day}일차에 무너졌어요</h2>
@@ -172,8 +240,13 @@
         <div class="kv"><span>도달한 날</span><b>${G.day}일차</b><span>처리한 민원</span><b>${G.stats.kills}건</b>
           <span>놓친 민원</span><b>${G.stats.leaked}건</b><span>최고 기록</span><b>${Math.max(prevBest, G.day)}일차</b></div>
         <p class="sub center">팁: 같은 직군을 모아 시너지를 켜고, 앞줄에 튼튼한 직원을 세워보세요.</p>
-        <div class="row"><button class="btn go" id="mRetry">🔁 다시 출근하기</button></div>`);
-      $('mRetry').onclick = () => { sfx('click'); startRun(); };
+        <div class="row"><button class="btn go" id="mRetry">🔁 다시 출근하기</button><button class="btn" id="mJournal">📔 근무 일지</button></div>`);
+      store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
+      $('mRetry').onclick = () => { sfx('click'); startRun(G.dailySeed ? { daily: G.dailySeed } : undefined); };
+      $('mJournal').onclick = () => window.MWX && MWX.showJournal(G, 'lose', renderOver);
+      };
+      window.MWX && MWX.saveRun(G, false);
+      renderOver();
       return;
     }
     sfx('win'); refresh();
@@ -210,6 +283,7 @@
   function showVictory() {
     store.set('mw_wins', String(wins() + 1));
     if (G.day > best()) store.set('mw_best', String(G.day));
+    const render = () => {
     openModal(`
       <div class="title-art">🏆</div>
       <h2 class="center">입주자대표회의를 막아냈다!</h2>
@@ -217,10 +291,41 @@
       <div class="kv"><span>처리한 민원</span><b>${G.stats.kills}건</b><span>놓친 민원</span><b>${G.stats.leaked}건</b>
         <span>채용 횟수</span><b>${G.stats.hires}회</b><span>남은 평판</span><b>${G.rep}</b></div>
       <div class="row"><button class="btn go" id="mEndless">♾️ 계속 근무 (무한 모드)</button>
-        <button class="btn" id="mAgain">처음부터 다시</button></div>`);
+        <button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mAgain">처음부터 다시</button></div>`);
+    store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
+    $('mJournal').onclick = () => window.MWX && MWX.showJournal(G, 'win', render);
     $('mEndless').onclick = () => { G.endless = true; closeModal(); advance(); };
-    $('mAgain').onclick = () => startRun();
+    $('mAgain').onclick = () => startRun(G.dailySeed ? { daily: G.dailySeed } : undefined);
+    };
+    window.MWX && MWX.saveRun(G, true);
+    render();
   }
+
+  /* ---------------- 보조 전투 (합동 근무 · 연합 레이드) ---------------- */
+  function runSideBattle(kind, snap, friendSnap, onEnd) {
+    const prev = G;
+    G = M.gameFromDeck(snap); G.phase = 'battle'; sel = null;
+    B = kind === 'raid' ? M.createRaid(G) : M.createRush(G, friendSnap);
+    side = { kind, prevG: prev, onEnd }; acc = 0; speed = 1; $('bSpeed').textContent = 'x1';
+    $('ticker').innerHTML = ''; closeModal(); sfx('start'); refresh();
+  }
+  const SKCD = 15;
+  function updateSkills() {
+    const bt = !!(G && G.phase === 'battle' && B);
+    $('actions').classList.toggle('inBattle', bt);
+    if (!bt) return;
+    [0, 1].forEach(i => {
+      const b = $('bSk' + i), cd = B.actCd[i], dead = !B.units.some(u => !u.dead);
+      b.querySelector('.cdfill').style.height = (cd > 0 ? Math.min(100, cd / SKCD * 100) : 0) + '%';
+      b.classList.toggle('ready', cd <= 0 && !B.over && !dead);
+      b.disabled = cd > 0 || !!B.over || dead;
+      b.querySelector('span').textContent = (i ? '☕ 커피 돌리기' : '📢 긴급 방송') + (cd > 0 ? ` ${Math.ceil(cd)}s` : '');
+    });
+  }
+  function useSkill(i) { if (G && G.phase === 'battle' && B && M.useActive(B, i)) { sfx(i ? 'hire' : 'start'); if (i === 0) shake = 1; updateSkills(); } }
+  $('bSk0').onclick = () => useSkill(0); $('bSk1').onclick = () => useSkill(1);
+  window.addEventListener('keydown', (e) => { if (e.key === '1' || e.key === 'q') useSkill(0); else if (e.key === '2' || e.key === 'w') useSkill(1); });
+  window.MWUI = { openModal, closeModal, toast, pImg, eImg, stars, store, sfx, showTitle, startRun, runSideBattle, todayStr, getG: () => G, inBattle: () => !!(G && G.phase === 'battle') };
 
   /* ---------------- 합성 ---------------- */
   const gTag = (key, g) => `<b class="gl g${g}">${M.unitName(key, g)}</b>`;
@@ -366,7 +471,7 @@
   function refresh() {
     if (!G) return;
     const prep = G.phase === 'prep';
-    $('hDay').textContent = G.endless ? `${G.day}일차 ♾️` : `${G.day}/${M.FINAL_DAY}일차`;
+    $('hDay').textContent = side ? (side.kind === 'raid' ? '🏛️ 연합 레이드' : '🤝 합동 근무') : G.dailySeed ? `📅 ${G.day}/${M.FINAL_DAY}일차` : G.endless ? `${G.day}일차 ♾️` : `${G.day}/${M.FINAL_DAY}일차`;
     $('hGold').textContent = G.gold;
     const rep = B && G.phase === 'battle' ? Math.max(0, B.rep) : G.rep;
     $('repFill').style.width = Math.max(0, rep / G.maxRep * 100) + '%';
@@ -429,6 +534,7 @@
     $('bSlot').disabled = !prep || maxed || G.gold < M.slotCost(G);
     $('bSlot').textContent = maxed ? '🪑 자리 최대' : `🪑 자리 +1 (${M.slotCost(G)}💰)`;
     $('bGo').disabled = !prep;
+    updateSkills();
     $('bMute').textContent = muted ? '🔇' : '🔊';
   }
 
@@ -455,6 +561,12 @@
         ctx.beginPath(); ctx.arc(-14, 0, 38, -1.05 + k * .5, 1.05 + k * .5); ctx.stroke();
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * (1 - k) + 1; ctx.beginPath(); ctx.arc(-14, 0, 38, -1 + k * .5, 1 + k * .5); ctx.stroke();
         break;
+      }
+      case 'crit': {
+        const r = 18 + k * 34; ctx.globalAlpha = 1 - k; ctx.translate(v.x, v.y); ctx.rotate(k * .8);
+        ctx.fillStyle = '#fff3a0'; ctx.strokeStyle = '#ff8a2b'; ctx.lineWidth = 3; ctx.beginPath();
+        for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * .45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); break;
       }
       case 'ring': {
         const r = lerp(v.r0, v.r1, 1 - (1 - k) * (1 - k));
@@ -533,6 +645,28 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,16,34,.8)';
     ctx.strokeText(text, x, y); ctx.fillStyle = col || '#fff'; ctx.fillText(text, x, y);
   }
+  function drawBubble(b, ts) {
+    const u = b.u; if (!u || u.dead) return;
+    const a = b.t < .15 ? b.t / .15 : b.t > b.dur - .3 ? Math.max(0, (b.dur - b.t) / .3) : 1;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.font = 'bold 13px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
+    const w = ctx.measureText(b.text).width + 18, h = 24, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, u.x)), y = u.y - 92 - Math.min(6, b.t * 10);
+    ctx.fillStyle = '#fffdf4'; ctx.strokeStyle = '#2b2540'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 10) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(u.x - 5, y + h / 2 - 1); ctx.lineTo(u.x, y + h / 2 + 8); ctx.lineTo(u.x + 6, y + h / 2 - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fffdf4'; ctx.fillRect(u.x - 4, y + h / 2 - 3, 9, 4);
+    ctx.fillStyle = '#2b2540'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.text, x, y + 1);
+    ctx.restore();
+  }
+  function drawBanner(b) {
+    if (b.t < 0) return;
+    const k = b.t / b.dur, a = k < .12 ? k / .12 : k > .8 ? (1 - k) / .2 : 1, sc = 1 + (k < .12 ? (1 - k / .12) * .4 : 0);
+    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.translate(VIEW.w / 2, 125); ctx.scale(sc, sc);
+    const grad = ctx.createLinearGradient(-VIEW.w / 2, 0, VIEW.w / 2, 0); grad.addColorStop(0, 'rgba(30,20,60,0)'); grad.addColorStop(.2, 'rgba(30,20,60,.85)'); grad.addColorStop(.8, 'rgba(30,20,60,.85)'); grad.addColorStop(1, 'rgba(30,20,60,0)');
+    ctx.fillStyle = grad; ctx.fillRect(-VIEW.w / 2, -30, VIEW.w, 60);
+    label(b.text, 0, -8, 24, '#ffe08a'); label(b.sub || '', 0, 16, 13, '#e6ddff');
+    ctx.restore();
+  }
   function drawZone(ts) {
     const picked = !!selUnit();
     ART.rr(ctx, ZONE.x0 - 40, ZONE.y0 - 38, ZONE.x1 - ZONE.x0 + 80, ZONE.y1 - ZONE.y0 + 76, 18);
@@ -590,6 +724,8 @@
         hpBar(u.x, u.y + 46, 56, u.hp / u.maxHp, '#58d68d');
         if (u.shield > 0) { ctx.strokeStyle = 'rgba(140,210,255,.95)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(u.x, u.y, 42, 0, 6.3); ctx.stroke(); }
         if (u.buffT > 0) label('⚡', u.x + 26, u.y - 28, 16);
+        if (u.coffeeT > 0) label('☕', u.x - 26, u.y - 28, 16);
+        if (u.ally) label('🤝 지원', u.x, u.y - 78, 11, '#9fe8ff');
       } }));
       B.enemies.forEach(e => items.push({ y: e.y, f() {
         const d = ENEMIES[e.type], k = e.anim > 0 ? 1 - e.anim / 0.26 : 0, lunge = e.anim > 0 ? -Math.sin(k * Math.PI) * 12 : 0;
@@ -607,7 +743,10 @@
         for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, r = (p.big ? 40 : 22) * k; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, (p.big ? 9 : 5) * (1 - k * .5), 0, 6.3); ctx.fill(); }
         ctx.globalAlpha = 1;
       });
-      B.fx.forEach(f => { ctx.globalAlpha = Math.max(0, 1 - f.t / .9); label(f.text, f.x, f.y, 16, f.col); ctx.globalAlpha = 1; });
+      if (B.bcT > 0) { ctx.globalAlpha = .10 + .05 * Math.sin(ts / 90); ctx.fillStyle = '#ffd36b'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+      B.bubbles.forEach(b => drawBubble(b, ts));
+      B.fx.forEach(f => { ctx.globalAlpha = Math.max(0, 1 - f.t / .9); label(f.text, f.x, f.y, f.size || 16, f.col); ctx.globalAlpha = 1; });
+      B.banners.forEach(b => drawBanner(b));
     }
     ctx.restore();
   }
@@ -625,10 +764,13 @@
   let leakSeen = 0, repShown = -1, refreshAt = 0;
   function frame(ts) {
     const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
-    if (G && G.phase === 'battle' && B && !B.over) {
+    if (G && G.phase === 'battle' && B && !B.over && modal.hidden) {
       acc += dt * speed;
       let n = 0;
       while (acc >= 1 / 30 && n++ < 12) { M.stepBattle(B, 1 / 30); acc -= 1 / 30; if (B.over) break; }
+      if (B.shake > 0) { shake = Math.max(shake, B.shake); B.shake = 0; }
+      if (B.bcT > 0) shake = Math.max(shake, 0.3);
+      updateSkills();
       if (B.quip.length) { pushTicker(B.quip.shift()); B.quip.length = 0; }
       if (B.leaked !== leakSeen) { if (B.leaked > leakSeen) { sfx('leak'); shake = 0.6; } leakSeen = B.leaked; }
       if (Math.round(B.rep) !== repShown || B.over || ts - refreshAt > 400) { repShown = Math.round(B.rep); refreshAt = ts; refresh(); }
