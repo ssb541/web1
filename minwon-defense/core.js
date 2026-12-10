@@ -10,8 +10,8 @@
   const ZONE = { x0: 90, x1: 480, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
   const DOORX = 60;                   // 관리사무소 입구
   const FINAL_DAY = 12;
-  const SEE_X = 640;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지 않습니다
-  const CHASE_X = 600;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
+  const SEE_X = 580;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지 않습니다
+  const CHASE_X = 520;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
 
   /* ---------- 난수 (테스트용 시드 지원) ---------- */
   let rnd = Math.random;
@@ -206,7 +206,7 @@
       if (s.lv > 0) { const e = SYNERGY[s.tag].eff[s.lv - 1]; for (const p in e) m[p] = (m[p] || 0) + e[p]; }
     });
     if (G.snack) m.atk += 0.15;
-    const mg = boardUnits(G).filter(u => u.key === 'manager');
+    const mg = boardUnits(G).filter(u => hasSk(u, 'manager'));
     m.aura = mg.reduce((a, u) => a + 0.10 + 0.05 * (u.star - 1), 0);
     return m;
   }
@@ -289,7 +289,9 @@
     if (!a || !b) return null;
     const pos = (b.pos || a.pos) ? Object.assign({}, b.pos || a.pos) : null;
     G.roster = G.roster.filter(u => u !== a && u !== b);
-    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, pos: null };
+    const inh = [];   // 두 직원의 고유 기술을 모두 물려받습니다
+    [a, b].forEach(p => [p.key].concat(p.inherit || []).forEach(k => { if (k !== pick.key && !inh.includes(k)) inh.push(k); }));
+    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, inherit: inh, pos: null };
     G.roster.push(u);
     if (pos) u.pos = pos;
     G.stats.merges = (G.stats.merges || 0) + 1;
@@ -366,6 +368,8 @@
   }
 
   /* ---------- 전투 시뮬레이션 ---------- */
+  // 합성으로 물려받은 능력까지 포함해 이 스킬을 가졌는지
+  const hasSk = (u, k) => u.key === k || (u.inherit && u.inherit.includes(k)) || (u.has && u.has.includes(k));
   function createBattle(G) {
     const mods = calcMods(G);
     const B = {
@@ -381,13 +385,14 @@
         id: ru.id, key: ru.key, star: ru.star, grade: ru.grade || 0,
         x: ru.pos.x, y: ru.pos.y, hx: ru.pos.x, hy: ru.pos.y, mv: MOVE[ru.key], face: 1, moving: false,
         hp, maxHp: hp,
-        atk: d.atk * m * (1 + mods.atk + (ru.key === 'manager' ? 0 : mods.aura)),
+        atk: d.atk * m * (1 + mods.atk + (hasSk(ru, 'manager') ? 0 : mods.aura)),
         itv: d.itv, range: d.range * (1 + mods.range),
         spdMul: 1 + mods.spd, t: rnd() * 0.4,
-        cdMax: d.cd ? Math.max(1.5, d.cd * (1 - mods.cd)) : 0, cd: 0,
+        skills: [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd)), cd: 0 })),
+        has: [ru.key].concat(ru.inherit || []),
         shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
       };
-      u.cd = u.cdMax * 0.5;
+      u.skills.forEach(sk => { sk.cd = sk.cdMax * 0.5; });
       B.units.push(u);
     });
     if (mods.stunStart) B.stunAll = mods.stunStart;
@@ -440,7 +445,7 @@
   function killEnemy(B, e, src) {
     e.dead = true; B.kills++; B.puffs.push({ x: e.x, y: e.y, t: 0, big: !!ENEMIES[e.type].boss });
     B.ghosts.push({ type: e.type, x: e.x, y: e.y, t: 0, dir: rnd() < .5 ? -1 : 1 });
-    if (src) { src.kills++; if (src.key === 'rookie') src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
+    if (src) { src.kills++; if (hasSk(src, 'rookie')) src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
     const d = ENEMIES[e.type];
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
   }
@@ -461,11 +466,11 @@
 
   const alive = (arr) => arr.filter(x => !x.dead);
 
-  function castSkill(B, u) {
+  function castSkill(B, u, sk) {
     const E = alive(B.enemies), A = alive(B.units);
     const near = (cx, cy, r) => E.filter(e => Math.hypot(e.x - cx, e.y - cy) <= r);
     const m = Math.pow(1.7, u.star - 1);
-    switch (u.key) {
+    switch (sk) {
       case 'guard': {
         if (!E.some(e => e.x < u.x + 330)) return false;
         u.shield = u.maxHp * 0.4; u.shieldT = 5; u.cast = 0.4;
@@ -531,7 +536,7 @@
       if (u.buffT > 0) u.buffT -= dt;
       const sp = u.spdMul * (u.buffT > 0 ? 1.25 : 1);
       u.t -= dt * sp;
-      if (u.cdMax) { u.cd -= dt; if (u.cd <= 0 && castSkill(B, u)) u.cd = u.cdMax; else if (u.cd <= 0) u.cd = 0.4; }
+      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) k.cd = k.cdMax; else if (k.cd <= 0) k.cd = 0.4; });
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
       E.forEach(e => {
@@ -598,7 +603,7 @@
           }
         }
       } else {
-        const v = e.spd * e.slow * dt * (e.x > SEE_X + 120 ? 3.2 : 1);   // 화면 밖에서는 서둘러 입장
+        const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : 1);   // 화면 밖에서는 서둘러 입장
         if (tu) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = Math.min(v, Math.max(0, dd - atkR + 2)); e.x += dx / dd * st; e.y += dy / dd * st; }
         else e.x -= v;   // 직원이 모두 쓰러졌을 때만 관리사무소로 향함
         e.moving = true;
@@ -648,7 +653,7 @@
     G.gold = Math.max(0, G.gold - B.goldLost);
     G.rep = Math.min(G.maxRep, Math.max(0, B.rep));
     if (B.over !== 'win') return { win: false };
-    const acc = boardUnits(G).filter(u => u.key === 'accountant').length;
+    const acc = boardUnits(G).filter(u => hasSk(u, 'accountant')).length;
     const reward = 4 + Math.ceil(G.day / 2) + (mods.gold || 0) + acc;
     G.gold += reward;
     const heal = 1 + (mods.repHeal || 0);

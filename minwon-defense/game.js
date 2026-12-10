@@ -231,7 +231,7 @@
     const cards = m.cards.map(c => `<div class="mc g${c.grade}"><b>${M.gradeName(m.a.key, c.grade)}</b><span>${Math.round(c.p * 1000) / 10}%</span></div>`).join('');
     openModal(`<h2>🧬 합성</h2>
       <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}</div>
-      <p class="sub center">두 직원이 사라지고, 아래 카드가 <b>각각 따로</b> 확률로 나와요.<br>성공한 카드 중 하나를 고르고, 전부 실패하면 <b>B급(등급 그대로)</b> 한 명만 남아요.</p>
+      <p class="sub center">두 직원이 사라지고 <b>고유 기술이 모두 합쳐진</b> 한 명이 나와요. 아래 카드는 <b>각각 따로</b> 확률로 뽑혀요.<br>성공한 카드 중 하나를 고르고, 전부 실패하면 <b>B급(등급 그대로)</b> 한 명만 남아요.</p>
       <div class="mcards">${cards}</div>
       <div class="row"><button class="btn go" id="mgo">🎲 합성하기</button><button class="btn" id="mno">취소</button></div>`);
     $('mno').onclick = () => { closeModal(); refresh(); };
@@ -390,6 +390,7 @@
       $('info').innerHTML = `<b class="n g${u.grade || 0}">${M.unitName(u.key, u.grade || 0)} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
         체력 ${Math.round(d.hp * m)} · 공격 ${(d.atk * m).toFixed(1)} · 사거리 ${d.range}<br>
         <span class="k">${d.skill}</span>: ${d.desc}<br>
+        ${(u.inherit || []).map(k => `<span class="k">+ ${UNITS[k].skill}</span> (${UNITS[k].name.split(' ')[1]}): ${UNITS[k].desc}<br>`).join('')}
         <button class="mini" id="iBench">${u.pos ? '⬇ 대기석으로' : ''}</button>
         <button class="mini" id="iMerge">🧬 합성</button>
         <button class="mini" id="iSell">퇴사 (+${1 + u.star + 2 * (u.grade || 0)}💰)</button>`;
