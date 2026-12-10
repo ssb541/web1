@@ -747,7 +747,7 @@
       const items = [];
       B.ghosts.forEach(g => items.push({ y: g.y - 1, f() {
         const k = g.t / .45; ctx.save(); ctx.translate(g.x, g.y - k * 34); ctx.rotate(k * 4.5 * g.dir); ctx.globalAlpha = 1 - k;
-        ART.enemy(ctx, g.type, 0, 0, ENEMIES[g.type].size * 1.15 * (1 - .35 * k), t, { moving: false }); ctx.restore();
+        ART.enemy(ctx, g.type, 0, 0, ART.enemySize(g.type) * (1 - .35 * k), t, { moving: false }); ctx.restore();
       } }));
       B.units.forEach(u => items.push({ y: u.y, f() {
         const k = u.anim > 0 ? 1 - u.anim / 0.24 : 0;
@@ -769,11 +769,12 @@
       } }));
       B.enemies.forEach(e => items.push({ y: e.y, f() {
         const d = ENEMIES[e.type], k = e.anim > 0 ? 1 - e.anim / 0.26 : 0, lunge = e.anim > 0 ? -Math.sin(k * Math.PI) * 12 : 0;
-        ART.enemy(ctx, e.type, e.x, e.y, d.size * (d.boss ? 1.25 : 1.15), t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0, squash: e.anim > 0 ? Math.sin(k * Math.PI) : 0 });
-        if (e.stunT > 0) label('💫', e.x, e.y - d.size * .85, 18);
-        else if (e.slowT > 0) label('🐌', e.x + d.size * .6, e.y - d.size * .5, 15);
-        if (e.weakT > 0) label('💗', e.x - d.size * .6, e.y - d.size * .5, 14);
-        hpBar(e.x, e.y - d.size * (d.boss ? 1.05 : .8), d.boss ? 84 : 40, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
+        const es = ART.enemySize(e.type), up = Math.max(0, es / 50 - 1.15) * 34, hh = es / 50 * 40;   // 큰 보스도 발끝 높이를 맞춤
+        ART.enemy(ctx, e.type, e.x, e.y - up, es, t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0, squash: e.anim > 0 ? Math.sin(k * Math.PI) : 0 });
+        if (e.stunT > 0) label('💫', e.x, e.y - up - hh - 6, 18);
+        else if (e.slowT > 0) label('🐌', e.x + hh * .7, e.y - up - hh * .5, 15);
+        if (e.weakT > 0) label('💗', e.x - hh * .7, e.y - up - hh * .5, 14);
+        hpBar(e.x, e.y - up - hh - (d.boss ? 4 : 2), d.boss ? 90 : 44, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
       } }));
       items.sort((a, b) => a.y - b.y).forEach(i => i.f());
       B.vfx.forEach(drawVfx);

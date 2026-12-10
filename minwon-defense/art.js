@@ -595,5 +595,9 @@
     return cv;
   }
 
-  root.ART = { person, enemy, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E };
+  // 크기 통일: 직원(약 91 단위 높이)과 일반 민원인을 1:1로, 꼬마는 살짝 작게, 보스는 더 크게
+  const H50 = { noise: 85, parcel: 86, parking: 83, leak: 84, drip: 84, call: 85, drunk: 98, rider: 85, smoker: 85, boss1: 100, boss2: 92, boss3: 92, raid: 92 };
+  const PERSON_H = 91, REL = { drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };
+  function enemySize(type) { return 50 * PERSON_H * (REL[type] || 1) / (H50[type] || 85); }   // enemy(size) 인자값
+  root.ART = { person, enemy, enemySize, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E };
 })(window);
