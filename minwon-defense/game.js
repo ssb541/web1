@@ -541,6 +541,7 @@
 
   /* ---------------- 이펙트 ---------------- */
   const lerp = (a, b, k) => a + (b - a) * k;
+  const easeIO = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   function heartPath(c, r) {
     c.beginPath(); c.moveTo(0, r * .9); c.bezierCurveTo(-r * 1.6, -r * .2, -r * .7, -r * 1.3, 0, -r * .45);
     c.bezierCurveTo(r * .7, -r * 1.3, r * 1.6, -r * .2, 0, r * .9); c.closePath();
@@ -557,9 +558,22 @@
       }
       case 'slash': {
         ctx.translate(v.x, v.y); ctx.scale(v.face || 1, 1);
-        ctx.globalAlpha = 1 - k * k; ctx.strokeStyle = v.col; ctx.lineWidth = 11 * (1 - k) + 2;
-        ctx.beginPath(); ctx.arc(-14, 0, 38, -1.05 + k * .5, 1.05 + k * .5); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * (1 - k) + 1; ctx.beginPath(); ctx.arc(-14, 0, 38, -1 + k * .5, 1 + k * .5); ctx.stroke();
+        for (let j = 2; j >= 0; j--) {   // 휘두른 궤적(잔상)
+          const kk = Math.max(0, k - j * .07);
+          ctx.globalAlpha = (1 - k * k) * (j === 0 ? 1 : .32 / j); ctx.strokeStyle = v.col; ctx.lineWidth = (11 * (1 - kk) + 2) * (j === 0 ? 1 : .75);
+          ctx.beginPath(); ctx.arc(-14, 0, 38 + j * 3, -1.05 + kk * .6, 1.05 + kk * .6); ctx.stroke();
+        }
+        ctx.globalAlpha = 1 - k * k; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * (1 - k) + 1; ctx.beginPath(); ctx.arc(-14, 0, 38, -1 + k * .6, 1 + k * .6); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-14 + Math.cos(1.05 + k * .6) * 38, Math.sin(1.05 + k * .6) * 38, 3.5 * (1 - k), 0, 6.3); ctx.fill();
+        break;
+      }
+      case 'spark': {
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const h = ((v.s || 1) * 9301 + i * 49297) % 233280 / 233280, a = h * 6.283 + i, sp = 26 + (i % 3) * 14;
+          const x = v.x + Math.cos(a) * sp * k, y = v.y + Math.sin(a) * sp * k + 30 * k * k;
+          ctx.globalAlpha = 1 - k; ctx.fillStyle = i % 2 ? '#fff' : v.col; ctx.beginPath(); ctx.arc(x, y, 2.6 * (1 - k * .6), 0, 6.3); ctx.fill();
+        }
         break;
       }
       case 'crit': {
@@ -572,6 +586,7 @@
         const r = lerp(v.r0, v.r1, 1 - (1 - k) * (1 - k));
         if (v.fill) { ctx.globalAlpha = (1 - k) * .25; ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 6.3); ctx.fill(); }
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = v.col; ctx.lineWidth = 5 * (1 - k) + 1.5; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 6.3); ctx.stroke();
+        ctx.globalAlpha = (1 - k) * .55; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(v.x, v.y, r * .86, 0, 6.3); ctx.stroke();
         break;
       }
       case 'bolt': {
@@ -614,6 +629,12 @@
   function drawProj(p) {
     const k = Math.min(1, p.t / p.dur), arc = { wrench: 28, paper: 16, coin: 22, heart: 10, doc: 14 }[p.k] || 0;
     const x = lerp(p.x1, p.x2, k), y = lerp(p.y1, p.y2, k) - Math.sin(k * Math.PI) * arc;
+    const tc = { wrench: '#dfe6ef', paper: '#ffffff', coin: '#ffd23f', heart: '#ff9fd0', water: '#bfeaff', doc: '#ffffff', wave: '#ff9a9a' }[p.k];
+    if (tc) for (let j = 1; j <= 4; j++) {   // 날아온 길에 남는 꼬리
+      const kk = Math.max(0, k - j * .045), tx = lerp(p.x1, p.x2, kk), ty = lerp(p.y1, p.y2, kk) - Math.sin(kk * Math.PI) * arc;
+      ctx.globalAlpha = .38 - j * .08; ctx.fillStyle = tc; ctx.beginPath(); ctx.arc(tx, ty, 5 - j * .8, 0, 6.3); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     switch (p.k) {
       case 'wrench': ctx.rotate(p.t * 24 + p.spin); ART.R(ctx, -2.5, -11, 5, 23, 2, '#b9c2cf', 2); ART.C(ctx, 0, -12, 6, '#b9c2cf', 2); break;
@@ -714,11 +735,14 @@
       } }));
       B.units.forEach(u => items.push({ y: u.y, f() {
         const k = u.anim > 0 ? 1 - u.anim / 0.24 : 0;
-        const swingAmt = k <= 0 ? 0 : (k < .25 ? lerp(0, .9, k / .25) : k < .6 ? lerp(.9, -1.5, (k - .25) / .35) : lerp(-1.5, 0, (k - .6) / .4));
+        // 준비 동작(뒤로 젖힘) → 빠른 타격 → 부드럽게 복귀
+        const swingAmt = k <= 0 ? 0 : (k < .3 ? lerp(0, .8, easeIO(k / .3)) : k < .55 ? lerp(.8, -1.6, easeIO((k - .3) / .25)) : lerp(-1.6, 0, easeIO((k - .55) / .45)));
+        const strike = k <= 0 ? 0 : (k < .3 ? lerp(0, -4, easeIO(k / .3)) : k < .55 ? lerp(-4, 11, easeIO((k - .3) / .25)) : lerp(11, 0, easeIO((k - .55) / .45)));
         const casting = u.cast > 0;
-        const lunge = (u.anim > 0 ? Math.sin(k * Math.PI) * 9 : 0) * u.face + (u.flash > 0 ? (u.kick || 0) * 4 : 0);
+        const lunge = (u.anim > 0 ? strike : 0) * u.face + (u.flash > 0 ? (u.kick || 0) * 4 : 0);
         const st = { lunge, seed: u.bob, flip: u.face < 0, walk: u.moving, swing: casting ? -2.5 : swingAmt, cheer: casting ? 1 : 0, shout: u.anim > 0 || casting, lean: u.anim > 0 ? Math.sin(k * Math.PI) : 0 };
         if (u.dead) { drawUnit(u, u.x, u.y - 4, ts, { dead: true, deadT: u.deadT, seed: u.bob, flip: u.face < 0 }); return; }
+        if (casting) { ctx.save(); const gr = ctx.createRadialGradient(u.x, u.y + 30, 4, u.x, u.y + 30, 46); gr.addColorStop(0, 'rgba(255,240,170,.75)'); gr.addColorStop(1, 'rgba(255,240,170,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(u.x, u.y + 30, 46, 18, 0, 0, 6.3); ctx.fill(); ctx.restore(); }
         drawUnit(u, u.x, u.y - 4, ts, st);
         if (u.flash > 0) { ctx.globalAlpha = .35; ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(u.x, u.y, 34, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; }
         hpBar(u.x, u.y + 46, 56, u.hp / u.maxHp, '#58d68d');
