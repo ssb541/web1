@@ -4,15 +4,15 @@
 (function () {
   'use strict';
   const M = window.MW;
-  const { W, H, LANES, COLX, DOORX, CELLW, CELLH, UNITS, ENEMIES, RELICS, SYNERGY } = M;
+  const { W, H, LANES, ZONE, DOORX, UNITS, ENEMIES, RELICS, SYNERGY } = M;
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   // 폰처럼 좁은 화면에서는 판 쪽을 확대해서 보여줍니다 (오른쪽 일부와 위아래 여백을 잘라냄)
   let VIEW = { w: 960, h: 540, oy: 0 };
   function applyView() {
     const narrow = window.innerWidth < 600;
-    VIEW = narrow ? { w: 720, h: 400, oy: 90 } : { w: 960, h: 540, oy: 0 };
-    if (cv.width !== VIEW.w) { cv.width = VIEW.w; cv.height = VIEW.h; }
+    VIEW = narrow ? { w: 720, h: 420, oy: 90 } : { w: 960, h: 540, oy: 0 };
+    if (cv.width !== VIEW.w || cv.height !== VIEW.h) { cv.width = VIEW.w; cv.height = VIEW.h; }
   }
   applyView(); window.addEventListener('resize', applyView);
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -94,7 +94,7 @@
       <p class="sub center">관리사무소 24시 — 직원을 뽑고, 배치하고, 민원을 막아내세요</p>
       <div class="sub">
         <b>1.</b> 매일 아침 이력서 3장 중 한 명을 <b>채용</b>해요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
-        <b>2.</b> 직원을 단지 배치도 칸에 <b>세워요</b>. 앞줄은 버티고, 뒷줄은 멀리서 쏴요.<br>
+        <b>2.</b> 직원을 배치 구역 <b>원하는 곳에 끌어서</b> 세워요. 근무가 시작되면 앞으로 달려 나가 민원을 잡아요.<br>
         <b>3.</b> 같은 직군을 모으면 <b>시너지</b>가 발동해요. (현장 · 사무 · 베테랑 · 신입)<br>
         <b>4.</b> ▶ 근무 시작! 전투는 자동이에요. 민원이 입구까지 닿으면 <b>평판</b>이 깎여요.<br>
         <b>5.</b> ${M.FINAL_DAY}일차 <b>입주자대표회의</b>를 막아내면 클리어!
@@ -224,34 +224,54 @@
 
   /* ---------------- 배치 조작 ---------------- */
   function selUnit() { return sel ? G.roster.find(u => u.id === sel) : null; }
-  function cellFromEvent(ev) {
+  function worldPos(ev) {
     const r = cv.getBoundingClientRect();
-    const x = (ev.clientX - r.left) * cv.width / r.width, y = (ev.clientY - r.top) * cv.height / r.height + VIEW.oy;
-    for (let rr = 0; rr < 3; rr++) for (let c = 0; c < 3; c++)
-      if (Math.abs(x - COLX[c]) <= CELLW / 2 + 4 && Math.abs(y - LANES[rr]) <= CELLH / 2 + 2) return [rr, c];
-    return null;
+    return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height + VIEW.oy };
   }
-  cv.addEventListener('click', (ev) => {
+  const inZone = (p) => p.x >= ZONE.x0 - 40 && p.x <= ZONE.x1 + 40 && p.y >= ZONE.y0 - 40 && p.y <= ZONE.y1 + 40;
+  let drag = null;
+  cv.style.touchAction = 'none';
+  cv.addEventListener('pointerdown', (ev) => {
     if (!G || G.phase !== 'prep') return;
-    const cell = cellFromEvent(ev); if (!cell) { sel = null; refresh(); return; }
-    const at = M.unitAt(G, cell[0], cell[1]); const cur = selUnit();
-    if (cur) {
-      if (at && at.id === cur.id) { sel = null; }
-      else if (M.moveUnit(G, cur.id, cell[0], cell[1])) { sfx('click'); sel = null; }
-      else { toast(`배치 인원 한도예요 (${M.boardUnits(G).length}/${M.boardLimit(G)})`); }
-    } else if (at) { sel = at.id; sfx('click'); }
+    const p = worldPos(ev), u = M.unitNear(G, p.x, p.y - 6, 42), prevSel = sel;
+    if (u) {
+      sel = u.id; drag = { id: u.id, ox: u.pos.x - p.x, oy: u.pos.y - p.y, moved: false, sx: p.x, sy: p.y, wasSel: prevSel === u.id };
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+      sfx('click'); refresh(); return;
+    }
+    const cur = selUnit();
+    if (cur && inZone(p)) {
+      if (M.placeUnit(G, cur.id, p.x, p.y)) { sfx('click'); } else toast(`배치 인원 한도예요 (${M.boardUnits(G).length}/${M.boardLimit(G)})`);
+    } else sel = null;
     refresh();
   });
+  cv.addEventListener('pointermove', (ev) => {
+    if (!drag) return;
+    const p = worldPos(ev), u = G.roster.find(q => q.id === drag.id); if (!u || !u.pos) return;
+    if (!drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) < 6) return;
+    drag.moved = true;
+    u.pos = { x: Math.max(ZONE.x0, Math.min(ZONE.x1, p.x + drag.ox)), y: Math.max(ZONE.y0, Math.min(ZONE.y1, p.y + drag.oy)) };
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const u = G.roster.find(q => q.id === drag.id);
+    if (u && u.pos) {
+      if (drag.moved) { M.placeUnit(G, u.id, u.pos.x, u.pos.y); sfx('click'); }
+      else if (drag.wasSel) sel = null;
+    }
+    drag = null; refresh();
+  };
+  cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
   $('bench').addEventListener('click', (ev) => {
     if (!G || G.phase !== 'prep') return;
     const card = ev.target.closest('.ucard');
     if (card) { const id = Number(card.dataset.id); sel = sel === id ? null : id; sfx('click'); refresh(); return; }
     const cur = selUnit();
-    if (cur && cur.cell) { M.benchUnit(G, cur.id); sel = null; sfx('click'); refresh(); }
+    if (cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; sfx('click'); refresh(); }
   });
   $('benchBox').addEventListener('click', (ev) => {
     if (ev.target.closest('#bench')) return;
-    const cur = selUnit(); if (G && G.phase === 'prep' && cur && cur.cell) { M.benchUnit(G, cur.id); sel = null; refresh(); }
+    const cur = selUnit(); if (G && G.phase === 'prep' && cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; refresh(); }
   });
 
   $('syn').addEventListener('click', (ev) => {
@@ -277,7 +297,7 @@
     if (was) return;
     openModal(`<h2>❓ 게임 방법</h2><div class="sub">
       <b>1. 채용</b> 매일 아침 이력서 3장 중 한 명을 뽑아요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
-      <b>2. 배치</b> 직원을 눌러 선택하고 <b>배치도 칸</b>을 누르면 이동해요. <b>앞줄(오른쪽)</b>은 민원과 먼저 부딪히고, 뒷줄은 멀리서 도와요. 귀찮으면 <b>🧩 자동 배치</b>!<br>
+      <b>2. 배치</b> 직원을 <b>끌어서</b> 배치 구역 안 원하는 곳에 세워요. 근무가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 쫓아가 잡고, 끝나면 제자리로 돌아와요. 길목을 넓게 막아야 민원이 관리사무소로 못 들어가요. 귀찮으면 <b>🧩 자동 배치</b>!<br>
       <b>3. 시너지</b> 서로 다른 직원이 같은 직군(현장·사무·베테랑·신입)을 모을수록 모두가 강해져요. 위쪽 칩에서 확인하세요.<br>
       <b>4. 근무 시작</b> 전투는 자동이에요. 민원이 왼쪽 <b>관리사무소</b>에 닿으면 평판이 깎이고, 0이 되면 끝나요.<br>
       <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%)을 쓸 수 있어요.<br>
@@ -326,13 +346,13 @@
       $('info').innerHTML = `<b class="n">${d.name} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
         체력 ${Math.round(d.hp * m)} · 공격 ${(d.atk * m).toFixed(1)} · 사거리 ${d.range}<br>
         <span class="k">${d.skill}</span>: ${d.desc}<br>
-        <button class="mini" id="iBench">${u.cell ? '⬇ 대기석으로' : ''}</button>
+        <button class="mini" id="iBench">${u.pos ? '⬇ 대기석으로' : ''}</button>
         <button class="mini" id="iSell">퇴사 (+${1 + u.star}💰)</button>`;
-      const ib = $('iBench'); if (ib) { if (!u.cell) ib.remove(); else ib.onclick = () => { M.benchUnit(G, u.id); sel = null; refresh(); }; }
+      const ib = $('iBench'); if (ib) { if (!u.pos) ib.remove(); else ib.onclick = () => { M.benchUnit(G, u.id); sel = null; refresh(); }; }
       $('iSell').onclick = () => { if (prep) { M.sell(G, u.id); sel = null; sfx('click'); refresh(); } };
     } else {
       $('info').innerHTML = prep ?
-        '직원을 눌러 선택하고 <b>배치도의 칸</b>을 누르면 이동해요. 다시 누르면 선택 해제. 앞줄(오른쪽)이 민원과 먼저 부딪혀요.' :
+        '직원을 <b>끌어서</b> 원하는 곳에 세우세요. (대기석 직원은 선택한 뒤 배치 구역을 눌러요) 전투가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 잡아요. 오른쪽에 설수록 민원과 먼저 만나요.' :
         (G.phase === 'battle' ? '근무 중… 전투는 자동으로 진행돼요.' : '');
     }
 
@@ -354,7 +374,7 @@
   }
 
   /* ---------------- 그리기 ---------------- */
-  const BG = ART.makeBackground(W, H, LANES, COLX, DOORX);
+  const BG = ART.makeBackground(W, H, LANES, null, DOORX);
   let shake = 0;
   function hpBar(x, y, w, ratio, col) {
     ctx.fillStyle = 'rgba(20,16,34,.85)'; ctx.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, 8);
@@ -365,26 +385,19 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(20,16,34,.8)';
     ctx.strokeText(text, x, y); ctx.fillStyle = col || '#fff'; ctx.fillText(text, x, y);
   }
-  function drawCells(ts) {
-    const cur = selUnit();
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-      const x = COLX[c], y = LANES[r], empty = !M.unitAt(G, r, c);
-      ART.rr(ctx, x - CELLW / 2, y - CELLH / 2, CELLW, CELLH, 14);
-      ctx.fillStyle = (cur && empty) ? 'rgba(255,240,170,.38)' : 'rgba(255,255,255,.18)'; ctx.fill();
-      ctx.setLineDash([7, 6]); ctx.lineWidth = 2.5;
-      ctx.strokeStyle = (cur && empty) ? '#ffe27a' : 'rgba(255,255,255,.65)'; ctx.stroke(); ctx.setLineDash([]);
-    }
-    label('뒷줄', COLX[0], LANES[2] + CELLH / 2 + 13, 13, '#fff');
-    label('앞줄 (민원과 먼저 만남)', COLX[2] - 20, LANES[2] + CELLH / 2 + 13, 13, '#ffe27a');
-    // 민원이 오는 방향
+  function drawZone(ts) {
+    const picked = !!selUnit();
+    ART.rr(ctx, ZONE.x0 - 40, ZONE.y0 - 38, ZONE.x1 - ZONE.x0 + 80, ZONE.y1 - ZONE.y0 + 76, 18);
+    ctx.fillStyle = picked ? 'rgba(255,240,170,.28)' : 'rgba(255,255,255,.14)'; ctx.fill();
+    ctx.setLineDash([9, 7]); ctx.lineWidth = 3; ctx.strokeStyle = picked ? '#ffe27a' : 'rgba(255,255,255,.7)'; ctx.stroke(); ctx.setLineDash([]);
+    label(picked ? '👆 세울 곳을 누르세요' : '배치 구역 — 직원을 끌어서 원하는 곳에 세우세요', (ZONE.x0 + ZONE.x1) / 2, ZONE.y1 + 56, 14, picked ? '#ffe27a' : '#fff');
     const k = (Math.sin(ts / 350) + 1) * 6;
-    label('◀ 민원이 오는 방향', 770 - k, 84, 15, '#fff');
+    label('민원이 오는 방향 ▶', 760 + k, 84, 15, '#fff');
   }
 
   function drawUnit(u, x, y, ts, st) {
     ART.person(ctx, u.key, x, y, ts / 1000, st);
-    ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 52, 13, '#ffd36b');
+    if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, 13, '#ffd36b');
   }
 
   function draw(ts) {
@@ -395,31 +408,36 @@
     ctx.drawImage(BG, 0, 0);
     const inPrep = G && (G.phase === 'prep' || G.phase === 'draft');
     if (inPrep) {
-      drawCells(ts);
-      G.roster.filter(u => u.cell).forEach(u => {
-        const x = COLX[u.cell[1]], y = LANES[u.cell[0]];
-        if (sel === u.id) { ART.rr(ctx, x - CELLW / 2, y - CELLH / 2, CELLW, CELLH, 14); ctx.lineWidth = 4; ctx.strokeStyle = '#ffb347'; ctx.stroke(); }
-        drawUnit(u, x, y - 4, ts, { seed: u.id, showStar: true });
+      drawZone(ts);
+      G.roster.filter(u => u.pos).sort((a, b) => a.pos.y - b.pos.y).forEach(u => {
+        const x = u.pos.x, y = u.pos.y, dragging = drag && drag.id === u.id && drag.moved;
+        if (sel === u.id) {
+          ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(x, y + 38, 30, 10, 0, 0, 6.3); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,179,71,.25)'; ctx.fill();
+        }
+        drawUnit(u, x, y - (dragging ? 10 : 4), ts, { seed: u.id, showStar: true });
       });
     }
     if (B && G && (G.phase === 'battle' || G.phase === 'result' || G.phase === 'over')) {
-      B.units.forEach(u => {
-        const lunge = u.anim > 0 ? Math.sin(u.anim / 0.2 * Math.PI) * 9 : 0;
-        if (u.dead) { drawUnit(u, u.x, u.y - 4, ts, { dead: true, seed: u.bob }); return; }
-        drawUnit(u, u.x, u.y - 4, ts, { lunge, seed: u.bob });
+      const items = [];
+      B.units.forEach(u => items.push({ y: u.y, f() {
+        const lunge = (u.anim > 0 ? Math.sin(u.anim / 0.2 * Math.PI) * 9 : 0) * u.face;
+        if (u.dead) { drawUnit(u, u.x, u.y - 4, ts, { dead: true, seed: u.bob, flip: u.face < 0 }); return; }
+        drawUnit(u, u.x, u.y - 4, ts, { lunge, seed: u.bob, flip: u.face < 0, walk: u.moving });
         if (u.flash > 0) { ctx.globalAlpha = .35; ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(u.x, u.y, 34, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; }
         hpBar(u.x, u.y + 46, 56, u.hp / u.maxHp, '#58d68d');
         if (u.shield > 0) { ctx.strokeStyle = 'rgba(140,210,255,.95)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(u.x, u.y, 42, 0, 6.3); ctx.stroke(); }
         if (u.buffT > 0) label('⚡', u.x + 26, u.y - 28, 16);
-      });
-      B.enemies.slice().sort((a, b) => a.y - b.y).forEach(e => {
+      } }));
+      B.enemies.forEach(e => items.push({ y: e.y, f() {
         const d = ENEMIES[e.type], lunge = e.anim > 0 ? -Math.sin(e.anim / 0.22 * Math.PI) * 10 : 0;
-        ART.enemy(ctx, e.type, e.x, e.y, d.size * (d.boss ? 1.25 : 1.15), t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.stunT <= 0 });
+        ART.enemy(ctx, e.type, e.x, e.y, d.size * (d.boss ? 1.25 : 1.15), t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0 });
         if (e.stunT > 0) label('💫', e.x, e.y - d.size * .85, 18);
         else if (e.slowT > 0) label('🐌', e.x + d.size * .6, e.y - d.size * .5, 15);
         if (e.weakT > 0) label('💗', e.x - d.size * .6, e.y - d.size * .5, 14);
         hpBar(e.x, e.y - d.size * (d.boss ? 1.05 : .8), d.boss ? 84 : 40, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
-      });
+      } }));
+      items.sort((a, b) => a.y - b.y).forEach(i => i.f());
       B.puffs.forEach(p => {
         const k = p.t / .45; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff';
         for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, r = (p.big ? 40 : 22) * k; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, (p.big ? 9 : 5) * (1 - k * .5), 0, 6.3); ctx.fill(); }

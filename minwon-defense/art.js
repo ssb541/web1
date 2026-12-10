@@ -168,14 +168,16 @@
     st = st || {};
     const o = PEOPLE[key], s = o.scale || 1;
     const idle = st.dead ? 0 : Math.sin(t * 3 + (st.seed || 0)) * 1.6;
+    const walk = st.walk ? Math.sin(t * 12) : 0, hop = st.walk ? -Math.abs(walk) * 4 : 0;
     c.save();
-    c.translate(x + (st.lunge || 0), y + idle * 0.5); c.scale(s, s);
+    c.translate(x + (st.lunge || 0), y + idle * 0.5 + hop); c.scale(st.flip ? -s : s, s);
     if (st.dead) c.globalAlpha = 0.4;
     const cx = 0, cy = 0, hy = -21 + idle * 0.4;
     E(c, 0, 38, 21, 6, 'rgba(0,0,0,.28)', 0);
     // 다리 + 신발
-    R(c, -11, 22, 9, 15, 3, o.pants, 2.5); R(c, 2, 22, 9, 15, 3, o.pants, 2.5);
-    R(c, -13, 33, 12, 6, 3, '#3a3248', 2); R(c, 1, 33, 12, 6, 3, '#3a3248', 2);
+    const lg = walk * 4;
+    R(c, -11 - lg * 0.6, 22, 9, 15 - Math.max(0, lg), 3, o.pants, 2.5); R(c, 2 + lg * 0.6, 22, 9, 15 + Math.min(0, lg), 3, o.pants, 2.5);
+    R(c, -13 - lg, 33 - Math.max(0, lg), 12, 6, 3, '#3a3248', 2); R(c, 1 + lg, 33 + Math.min(0, lg), 12, 6, 3, '#3a3248', 2);
     if (o.hairBack) o.hairBack(c, 0, hy);
     // 몸
     R(c, -16, -3, 32, 28, 10, o.shirt, 3);
@@ -372,7 +374,7 @@
     // 나무
     [[925, 150], [940, 450]].forEach(p => { R(c, p[0] - 4, p[1] + 6, 8, 22, 2, '#7a4f2b', 2.5); C(c, p[0], p[1] - 6, 22, '#2f9a4f', 3); C(c, p[0] - 10, p[1], 14, '#3fb25f', 0); });
     // 주차된 차량 (장식)
-    [[330, 504, '#5b8def'], [640, 504, '#f0c24a']].forEach(p => {
+    [[690, 504, '#5b8def'], [860, 504, '#f0c24a']].forEach(p => {
       c.save(); c.translate(p[0], p[1]); c.scale(0.6, 0.6);
       poly(c, [[-15, -3], [-10, -18], [12, -18], [19, -3]], p[2], 3); poly(c, [[-12, -5], [-8, -15], [10, -15], [15, -5]], '#d8efff', 2);
       R(c, -27, -4, 54, 22, 8, p[2], 3); C(c, -15, 19, 8, '#2b2b33', 2.5); C(c, 16, 19, 8, '#2b2b33', 2.5); C(c, -26, 4, 4, '#ffe27a', 2); c.restore();
