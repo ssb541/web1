@@ -11,7 +11,7 @@
   let VIEW = { w: 960, h: 540, oy: 0 };
   function applyView() {
     const narrow = window.innerWidth < 600;
-    VIEW = narrow ? { w: 720, h: 420, oy: 90 } : { w: 960, h: 540, oy: 0 };
+    VIEW = narrow ? { w: 600, h: 470, oy: 70 } : { w: 960, h: 540, oy: 0 };
     if (cv.width !== VIEW.w || cv.height !== VIEW.h) { cv.width = VIEW.w; cv.height = VIEW.h; }
   }
   applyView(); window.addEventListener('resize', applyView);
@@ -301,6 +301,7 @@
       <b>3. 시너지</b> 서로 다른 직원이 같은 직군(현장·사무·베테랑·신입)을 모을수록 모두가 강해져요. 위쪽 칩에서 확인하세요.<br>
       <b>4. 근무 시작</b> 전투는 자동이에요. 민원이 왼쪽 <b>관리사무소</b>에 닿으면 평판이 깎이고, 0이 되면 끝나요.<br>
       <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%)을 쓸 수 있어요.<br>
+      <b>📱 팁</b> 폰을 <b>가로로</b> 돌리면 판이 더 크게 보여요.<br>
       <b>6. 목표</b> ${M.FINAL_DAY}일간 버티고 4일마다 나오는 <b>보스</b>를 막으세요. 마지막은 입주자대표회의!</div>
       <div class="row"><button class="btn go" id="mHelpOk">알겠어요</button></div>`);
     $('mHelpOk').onclick = closeModal;

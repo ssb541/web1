@@ -7,9 +7,11 @@
 
   const W = 960, H = 540;
   const LANES = [170, 290, 410];      // 레인(행) y 좌표
-  const ZONE = { x0: 90, x1: 520, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
+  const ZONE = { x0: 90, x1: 480, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
   const DOORX = 60;                   // 관리사무소 입구
   const FINAL_DAY = 12;
+  const SEE_X = 640;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지 않습니다
+  const CHASE_X = 600;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
 
   /* ---------- 난수 (테스트용 시드 지원) ---------- */
   let rnd = Math.random;
@@ -109,9 +111,9 @@
     leak:    { name: '누수', emoji: '💧', hp: 55, spd: 36, atk: 5, itv: 1.0, reach: 38, cost: 14, size: 36, leak: 1, split: 'drip' },
     drip:    { name: '물방울', emoji: '🫧', hp: 16, spd: 52, atk: 3, itv: 1.0, reach: 34, cost: 0, size: 26, leak: 1 },
     call:    { name: '항의 전화', emoji: '☎️', hp: 42, spd: 30, atk: 5, itv: 1.6, reach: 40, range: 150, cost: 14, size: 34, leak: 1 },
-    boss1:   { name: '악성 민원인', emoji: '😡', hp: 360, spd: 20, atk: 14, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
-    boss2:   { name: '악성 유튜버', emoji: '🎥', hp: 800, spd: 19, atk: 17, itv: 1.2, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'call', summonT: 5.5 },
-    boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 1900, spd: 17, atk: 24, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
+    boss1:   { name: '악성 민원인', emoji: '😡', hp: 480, spd: 20, atk: 15, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
+    boss2:   { name: '악성 유튜버', emoji: '🎥', hp: 1000, spd: 19, atk: 19, itv: 1.2, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'call', summonT: 5.5 },
+    boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 3000, spd: 17, atk: 28, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
   };
   const BOSS_ORDER = ['boss1', 'boss2', 'boss3'];
 
@@ -274,14 +276,14 @@
   function benchUnit(G, id) { const u = G.roster.find(x => x.id === id); if (u) u.pos = null; }
 
   /* ---------- 민원 웨이브 생성 ---------- */
-  function enemyScale(day) { return { hp: 1 + 0.17 * (day - 1) + (day > FINAL_DAY ? 0.12 * (day - FINAL_DAY) : 0), atk: 1 + 0.08 * (day - 1) }; }
+  function enemyScale(day) { return { hp: 1 + 0.26 * (day - 1) + (day > FINAL_DAY ? 0.12 * (day - FINAL_DAY) : 0), atk: 1 + 0.08 * (day - 1) }; }
   function makeWave(day) {
     const types = ['noise'];
     if (day >= 2) types.push('parcel', 'parking');
     if (day >= 3) types.push('leak');
     if (day >= 4) types.push('call');
     const isBoss = day % 4 === 0;
-    let budget = (34 + 26 * day) * (isBoss ? 0.7 : 1);
+    let budget = (60 + 42 * day) * (isBoss ? 0.7 : 1);
     const list = [];
     while (true) {
       const opts = types.filter(t => ENEMIES[t].cost <= budget);
@@ -433,9 +435,12 @@
       const sp = u.spdMul * (u.buffT > 0 ? 1.25 : 1);
       u.t -= dt * sp;
       if (u.cdMax) { u.cd -= dt; if (u.cd <= 0 && castSkill(B, u)) u.cd = u.cdMax; else if (u.cd <= 0) u.cd = 0.4; }
+      // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
-      E.forEach(e => { if (e.dead) return; const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd < bd) { bd = dd; tg = e; } });
-      const aggro = u.range + (u.range > 100 ? 90 : 300);
+      E.forEach(e => {
+        if (e.dead || e.x > SEE_X) return;
+        const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd < bd) { bd = dd; tg = e; }
+      });
       u.moving = false;
       const walk = (tx, ty, stop) => {
         const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
@@ -444,9 +449,9 @@
         u.x += dx / d * step; u.y += dy / d * step; u.moving = true;
         if (Math.abs(dx) > 4) u.face = dx > 0 ? 1 : -1;
       };
-      if (tg && bd <= aggro) walk(tg.x, tg.y, Math.max(14, u.range * 0.8));
+      if (tg) walk(tg.x, tg.y, Math.max(14, u.range * 0.8));
       else walk(u.hx, u.hy, 4);
-      u.x = Math.max(DOORX + 24, Math.min(W - 10, u.x)); u.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, u.y));
+      u.x = Math.max(DOORX + 24, Math.min(CHASE_X, u.x)); u.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, u.y));
       if (u.t <= 0) {
         let at = null, ad = 1e9;
         E.forEach(e => { if (e.dead) return; const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd <= u.range + 6 && dd < ad) { ad = dd; at = e; } });
@@ -483,7 +488,7 @@
       if (tu && bd <= atkR) {
         if (e.t <= 0) { e.t = e.itv; e.anim = 0.22; hurtUnit(B, tu, e.atk * (e.weakT > 0 ? 0.6 : 1)); if (e.range) beam(B, e.x, e.y, tu.x, tu.y, '#ff9a9a'); }
       } else {
-        const v = e.spd * e.slow * dt;
+        const v = e.spd * e.slow * dt * (e.x > SEE_X + 120 ? 3.2 : 1);   // 화면 밖에서는 서둘러 입장
         if (tu && bd <= aggro) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = Math.min(v, dd - atkR + 2); e.x += dx / dd * st; e.y += dy / dd * st; }
         else e.x -= v;
         e.moving = true;
