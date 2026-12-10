@@ -95,7 +95,7 @@
       <div class="sub">
         <b>1.</b> 매일 아침 이력서 3장 중 한 명을 <b>채용</b>해요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
         <b>2.</b> 직원을 배치 구역 <b>원하는 곳에 끌어서</b> 세워요. 근무가 시작되면 앞으로 달려 나가 민원을 잡아요.<br>
-        <b>3.</b> 같은 직군을 모으면 <b>시너지</b>가 발동해요. (현장 · 사무 · 베테랑 · 신입)<br>
+        <b>3.</b> 같은 직군(현장·사무·베테랑·신입)과 <b>속성</b>(🔥불·💧물·⚡전기·🪨땅)을 모으면 <b>시너지</b>가, 특정 직원끼리 모이면 <b>특별 조합</b>이 발동해요.<br>
         <b>4.</b> ▶ 근무 시작! 전투는 자동이에요. 민원이 입구까지 닿으면 <b>평판</b>이 깎여요.<br>
         <b>5.</b> ${M.FINAL_DAY}일차 <b>입주자대표회의</b>를 막아내면 클리어!
       </div>
@@ -310,6 +310,11 @@
     const cur = selUnit(); if (G && G.phase === 'prep' && cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; refresh(); }
   });
 
+  $('combos').addEventListener('click', (ev) => {
+    const el = ev.target.closest('.cb'); if (!el) return;
+    const c = M.COMBOS.find(x => x.id === el.dataset.cb); if (!c) return;
+    toast(`${c.name}: ${c.keys.map(k => UNITS[k].name.split(' ')[1]).join(' + ')} → ${c.text}`);
+  });
   $('syn').addEventListener('click', (ev) => {
     const el = ev.target.closest('.s'); if (!el) return;
     const S = SYNERGY[el.dataset.tag]; if (!S) return;
@@ -340,7 +345,7 @@
     openModal(`<h2>❓ 게임 방법</h2><div class="sub">
       <b>1. 채용</b> 매일 아침 이력서 3장 중 한 명을 뽑아요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
       <b>2. 배치</b> 직원을 <b>끌어서</b> 배치 구역 안 원하는 곳에 세워요. 근무가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 쫓아가 잡고, 끝나면 제자리로 돌아와요. 길목을 넓게 막아야 민원이 관리사무소로 못 들어가요. 귀찮으면 <b>🧩 자동 배치</b>!<br>
-      <b>3. 시너지</b> 서로 다른 직원이 같은 직군(현장·사무·베테랑·신입)을 모을수록 모두가 강해져요. 위쪽 칩에서 확인하세요.<br>
+      <b>3. 시너지</b> 서로 다른 직원이 같은 직군(현장·사무·베테랑·신입)을 모을수록 모두가 강해져요. 위쪽 칩에서 확인하세요. 속성(🔥불·💧물·⚡전기·🪨땅)도 같은 속성끼리 모으면 효과가 있고, 노란 ★ 칩은 특정 직원 조합(예: 경비원+야간순찰)이에요.<br>
       <b>4. 근무 시작</b> 전투는 자동이에요. 민원이 왼쪽 <b>관리사무소</b>에 닿으면 평판이 깎이고, 0이 되면 끝나요.<br>
       <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%), <b>🪑 자리 +1</b>(배치 인원 늘리기)을 할 수 있어요. 배치 인원은 이틀마다 자동으로도 1명씩 늘고, 비품 '책상 한 줄 추가'로도 늘어요(최대 9명).<br>
       <b>📱 팁</b> 폰을 <b>가로로</b> 돌리면 판이 더 크게 보여요.<br>
@@ -372,8 +377,12 @@
     $('syn').innerHTML = M.synergyInfo(G).map(s => {
       const nxt = s.th[Math.min(s.lv, s.th.length - 1)];
       const txt = s.lv > 0 ? s.text[s.lv - 1] : s.text[0];
-      return `<div class="s ${s.lv ? 'on' : ''}" data-tag="${s.tag}"><b>${s.tag}</b> ${s.n}/${nxt}${s.lv > 0 ? ' · ' + txt : ''}</div>`;
+      return `<div class="s ${s.lv ? 'on' : ''}" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxt}${s.lv > 0 ? ' · ' + txt : ''}</div>`;
     }).join('');
+
+    // 특별 조합: 하나라도 갖춘 조합만 보여줘요
+    $('combos').innerHTML = M.comboInfo(G).filter(c => c.n > 0).sort((a, b) => b.on - a.on || b.n - a.n).map(c =>
+      `<div class="s cb ${c.on ? 'on' : ''}" data-cb="${c.id}"><b>${c.on ? '★ ' : ''}${c.name}</b> ${c.n}/${c.keys.length}${c.on ? ' · ' + c.text : ''}</div>`).join('');
 
     // 대기석
     const bench = M.benchUnits(G);

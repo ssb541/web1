@@ -31,49 +31,84 @@
   // cd: 스킬 쿨타임(초) / pref: 자동배치 선호 열 (0 뒤 ~ 2 앞)
   const UNITS = {
     guard: {
-      name: '김 경비원', emoji: '💂', tags: ['현장', '베테랑'], rar: 1,
+      name: '김 경비원', emoji: '💂', tags: ['현장', '베테랑', '땅'], rar: 1,
       hp: 130, atk: 9, itv: 1.1, range: 48, cd: 8, pref: 2,
       skill: '든든한 방패', desc: '8초마다 자신에게 보호막(최대체력 40%)을 두릅니다. 앞줄을 맡기세요.',
     },
     cleaner: {
-      name: '이 미화원', emoji: '🧹', tags: ['현장', '베테랑'], rar: 1,
+      name: '이 미화원', emoji: '🧹', tags: ['현장', '베테랑', '물'], rar: 1,
       hp: 85, atk: 6, itv: 1.3, range: 85, cd: 5, pref: 2,
       skill: '대걸레 휘두르기', desc: '5초마다 주변 적 전체를 쓸어 피해를 주고 2초간 느리게 만듭니다.',
     },
     fix: {
-      name: '정 시설기사', emoji: '🔧', tags: ['현장'], rar: 1,
+      name: '정 시설기사', emoji: '🔧', tags: ['현장', '불'], rar: 1,
       hp: 65, atk: 12, itv: 1.3, range: 175, cd: 6, pref: 1,
       skill: '긴급 수리', desc: '6초마다 가장 다친 동료를 치료합니다. 멀리서 공구를 던집니다.',
     },
     rookie: {
-      name: '최 신입', emoji: '🧑‍💼', tags: ['신입'], rar: 1,
+      name: '최 신입', emoji: '🧑‍💼', tags: ['신입', '불'], rar: 1,
       hp: 55, atk: 7, itv: 0.75, range: 135, cd: 0, pref: 0,
       skill: '패기', desc: '적을 처치할 때마다 공격력이 올라갑니다. 공격이 빠릅니다.',
     },
     accountant: {
-      name: '한 경리', emoji: '🧮', tags: ['사무'], rar: 2,
+      name: '한 경리', emoji: '🧮', tags: ['사무', '땅'], rar: 2,
       hp: 60, atk: 5, itv: 1.4, range: 195, cd: 9, pref: 0,
       skill: '예산 집행', desc: '9초마다 모든 동료의 공격 속도를 4초간 25% 올립니다. 배치돼 있으면 승리 골드 +1.',
     },
     counselor: {
-      name: '윤 상담사', emoji: '🎧', tags: ['사무', '신입'], rar: 2,
+      name: '윤 상담사', emoji: '🎧', tags: ['사무', '신입', '물'], rar: 2,
       hp: 70, atk: 6, itv: 1.3, range: 165, cd: 7, pref: 0,
       skill: '경청과 공감', desc: '7초마다 주변 적의 공격력을 4초간 40% 낮춥니다.',
     },
     safety: {
-      name: '박 방재담당', emoji: '🧯', tags: ['현장'], rar: 2,
+      name: '박 방재담당', emoji: '🧯', tags: ['현장', '불'], rar: 2,
       hp: 85, atk: 7, itv: 1.2, range: 125, cd: 6, pref: 1,
       skill: '소화기 분사', desc: '6초마다 적 무리를 3초간 절반 속도로 늦춥니다.',
     },
     elec: {
-      name: '강 전기기사', emoji: '⚡', tags: ['현장', '신입'], rar: 3,
+      name: '강 전기기사', emoji: '⚡', tags: ['현장', '신입', '전기'], rar: 3,
       hp: 60, atk: 15, itv: 1.5, range: 165, cd: 7, pref: 0,
       skill: '고압 방전', desc: '7초마다 적 3명에게 강한 번개를 내리칩니다. 평타도 두 번째 적에게 튑니다.',
     },
     manager: {
-      name: '오 관리소장', emoji: '👔', tags: ['사무', '베테랑'], rar: 3,
+      name: '오 관리소장', emoji: '👔', tags: ['사무', '베테랑', '땅'], rar: 3,
       hp: 95, atk: 8, itv: 1.3, range: 150, cd: 10, pref: 1,
       skill: '소장 결재', desc: '10초마다 모든 적을 1.5초 멈춥니다. 동료 전체 공격력 +10%(상시).',
+    },
+    gardener: {
+      name: '조 조경사', emoji: '🌳', tags: ['현장', '베테랑', '땅'], rar: 1,
+      hp: 105, atk: 7, itv: 1.2, range: 52, cd: 8, pref: 2,
+      skill: '뿌리 속박', desc: '8초마다 적 무리를 뿌리로 1.4초 묶고 피해를 줍니다.',
+    },
+    plumber: {
+      name: '배 배관공', emoji: '🚰', tags: ['현장', '신입', '물'], rar: 1,
+      hp: 80, atk: 11, itv: 1.3, range: 120, cd: 8, pref: 1,
+      skill: '수압 폭발', desc: '8초마다 적 무리를 강한 물대포로 쓸어 큰 피해를 주고 느리게 합니다.',
+    },
+    patrol: {
+      name: '문 야간순찰', emoji: '🔦', tags: ['현장', '신입', '전기'], rar: 1,
+      hp: 85, atk: 8, itv: 1.0, range: 55, cd: 8, pref: 2,
+      skill: '손전등 표시', desc: '8초마다 적 무리를 비춰 5초간 받는 피해를 30% 늘립니다.',
+    },
+    welder: {
+      name: '용 용접공', emoji: '🔥', tags: ['현장', '베테랑', '불'], rar: 2,
+      hp: 90, atk: 10, itv: 1.2, range: 50, cd: 7, pref: 2,
+      skill: '용접 불꽃', desc: '7초마다 주변 적에게 불꽃을 튀겨 피해를 주고 4초간 태웁니다.',
+    },
+    it: {
+      name: '서 전산담당', emoji: '🖥️', tags: ['사무', '신입', '전기'], rar: 2,
+      hp: 55, atk: 7, itv: 1.3, range: 190, cd: 9, pref: 0,
+      skill: '서버 과부하', desc: '9초마다 적 3명을 감전시켜 피해를 주고 1.2초 멈춥니다.',
+    },
+    purifier: {
+      name: '송 정수기기사', emoji: '💦', tags: ['사무', '베테랑', '물'], rar: 2,
+      hp: 62, atk: 5, itv: 1.4, range: 170, cd: 10, pref: 0,
+      skill: '시원한 정수', desc: '10초마다 모든 동료의 체력을 최대치의 15% 회복합니다.',
+    },
+    broadcaster: {
+      name: '방 방송담당', emoji: '📢', tags: ['사무', '신입', '전기'], rar: 2,
+      hp: 58, atk: 6, itv: 1.3, range: 185, cd: 9, pref: 0,
+      skill: '안내 방송', desc: '9초마다 모든 민원을 3초간 느리게 하고 공격력을 낮춥니다.',
     },
   };
 
@@ -90,15 +125,41 @@
   const unitName = (key, g) => (g ? gradeName(key, g) + ' ' : '') + UNITS[key].name;
 
   // 전투 중 이동 속도(px/초)
-  const MOVE = { guard: 78, cleaner: 90, fix: 82, rookie: 108, accountant: 70, counselor: 76, safety: 76, elec: 88, manager: 70 };
+  const MOVE = { guard: 78, cleaner: 90, fix: 82, rookie: 108, accountant: 70, counselor: 76, safety: 76, elec: 88, manager: 70, gardener: 80, plumber: 84, patrol: 94, welder: 82, it: 72, purifier: 72, broadcaster: 74 };
 
   /* ---------- 시너지 (서로 다른 직원 종류 기준) ---------- */
   const SYNERGY = {
-    '현장': { th: [2, 4], text: ['체력 +15%', '체력 +35%, 공격 +10%'], eff: [{ hp: .15 }, { hp: .35, atk: .10 }] },
+    '현장': { th: [3, 5], text: ['체력 +15%', '체력 +35%, 공격 +10%'], eff: [{ hp: .15 }, { hp: .35, atk: .10 }] },
     '사무': { th: [2, 3], text: ['스킬 쿨타임 -20%', '쿨타임 -35%, 승리 골드 +2'], eff: [{ cd: .20 }, { cd: .35, gold: 2 }] },
     '베테랑': { th: [2, 3], text: ['공격력 +15%', '공격력 +30%'], eff: [{ atk: .15 }, { atk: .30 }] },
     '신입': { th: [2, 3], text: ['공격 속도 +20%', '공격 속도 +40%'], eff: [{ spd: .20 }, { spd: .40 }] },
   };
+
+  // 속성 시너지 (롤토체스식): 같은 속성 직원을 모으면 전원에게 효과
+  Object.assign(SYNERGY, {
+    '불': { icon: '🔥', th: [2, 4], text: ['공격하면 3초간 화상 (초당 공격력 20%)', '화상 초당 공격력 45%'], eff: [{ burn: .20 }, { burn: .45 }] },
+    '물': { icon: '💧', th: [2, 4], text: ['5초마다 체력 6% 회복', '5초마다 체력 12% 회복 + 시작 보호막'], eff: [{ regenP: .06 }, { regenP: .12, startShield: .2 }] },
+    '전기': { icon: '⚡', th: [2, 4], text: ['공격이 25% 확률로 옆 적에게 튑니다', '튀는 확률 50%, 피해 증가'], eff: [{ chain: .25 }, { chain: .50 }] },
+    '땅': { icon: '🪨', th: [2, 4], text: ['받는 피해 -12%', '받는 피해 -25%'], eff: [{ res: .12 }, { res: .25 }] },
+  });
+
+  /* ---------- 특별 조합 (이 직원들이 함께 배치되면 발동) ---------- */
+  const COMBOS = [
+    { id: 'night', name: '야간 순찰조', keys: ['guard', 'patrol'], text: '체력 +15%, 공격력 +8%', eff: { hp: .15, atk: .08 } },
+    { id: 'pipe', name: '배관 긴급출동', keys: ['plumber', 'fix'], text: '스킬 쿨타임 -15%', eff: { cd: .15 } },
+    { id: 'fire', name: '화재 대응반', keys: ['safety', 'welder'], text: '공격력 +12%, 화상 +10%', eff: { atk: .12, burn: .10 } },
+    { id: 'garden', name: '시설팀 3인방', keys: ['fix', 'gardener', 'plumber'], text: '체력 +20%, 5초마다 3% 회복', eff: { hp: .20, regenP: .03 } },
+    { id: 'cs', name: '민원 상담 TF', keys: ['counselor', 'accountant', 'manager'], text: '공격 속도 +15%, 승리 골드 +2', eff: { spd: .15, gold: 2 } },
+    { id: 'it', name: '전산·방송 센터', keys: ['it', 'broadcaster'], text: '공격 속도 +20%', eff: { spd: .20 } },
+    { id: 'mentor', name: '사수와 부사수', keys: ['manager', 'rookie'], text: '공격력 +15%', eff: { atk: .15 } },
+    { id: 'clean', name: '위생 관리팀', keys: ['cleaner', 'purifier'], text: '5초마다 6% 회복, 체력 +10%', eff: { regenP: .06, hp: .10 } },
+    { id: 'storm', name: '정전 대응반', keys: ['elec', 'patrol', 'it'], text: '튀는 확률 +25%, 공격력 +10%', eff: { chain: .25, atk: .10 } },
+  ];
+  function comboInfo(G) {
+    const have = new Set(boardUnits(G).map(u => u.key));
+    boardUnits(G).forEach(u => (u.inherit || []).forEach(k => have.add(k)));   // 물려받은 기술도 인정
+    return COMBOS.map(c => ({ id: c.id, name: c.name, keys: c.keys, text: c.text, n: c.keys.filter(k => have.has(k)).length, on: c.keys.every(k => have.has(k)) }));
+  }
 
   /* ---------- 비품(유물) ---------- */
   const RELICS = {
@@ -123,9 +184,9 @@
     leak:    { name: '누수', emoji: '💧', hp: 55, spd: 36, atk: 5, itv: 1.0, reach: 38, cost: 14, size: 36, leak: 1, split: 'drip' },
     drip:    { name: '물방울', emoji: '🫧', hp: 16, spd: 52, atk: 3, itv: 1.0, reach: 34, cost: 0, size: 26, leak: 1 },
     call:    { name: '항의 전화', emoji: '☎️', hp: 42, spd: 30, atk: 5, itv: 1.6, reach: 40, range: 150, cost: 14, size: 34, leak: 1 },
-    boss1:   { name: '악성 민원인', emoji: '😡', hp: 480, spd: 20, atk: 15, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
-    boss2:   { name: '악성 유튜버', emoji: '🎥', hp: 1000, spd: 19, atk: 19, itv: 1.2, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'call', summonT: 5.5 },
-    boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 3000, spd: 17, atk: 28, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
+    boss1:   { name: '악성 민원인', emoji: '😡', hp: 600, spd: 20, atk: 15, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
+    boss2:   { name: '악성 유튜버', emoji: '🎥', hp: 1400, spd: 19, atk: 19, itv: 1.2, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'call', summonT: 5.5 },
+    boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 4500, spd: 17, atk: 28, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
   };
   const BOSS_ORDER = ['boss1', 'boss2', 'boss3'];
 
@@ -158,7 +219,7 @@
   }
 
   function relicMods(G) {
-    const m = { hp: 0, atk: 0, spd: 0, cd: 0, range: 0, gold: 0, regen: 0, stunStart: 0, slots: 0, bench: 0, maxRep: 0, repHeal: 0 };
+    const m = { hp: 0, atk: 0, spd: 0, cd: 0, range: 0, gold: 0, regen: 0, stunStart: 0, slots: 0, bench: 0, maxRep: 0, repHeal: 0, burn: 0, regenP: 0, chain: 0, res: 0, startShield: 0 };
     G.relics.forEach(k => { const r = RELICS[k].mod; for (const p in r) m[p] += r[p]; });
     return m;
   }
@@ -205,6 +266,7 @@
     synergyInfo(G).forEach(s => {
       if (s.lv > 0) { const e = SYNERGY[s.tag].eff[s.lv - 1]; for (const p in e) m[p] = (m[p] || 0) + e[p]; }
     });
+    comboInfo(G).forEach(c => { if (c.on) { const e = COMBOS.find(x => x.id === c.id).eff; for (const p in e) m[p] = (m[p] || 0) + e[p]; } });
     if (G.snack) m.atk += 0.15;
     const mg = boardUnits(G).filter(u => hasSk(u, 'manager'));
     m.aura = mg.reduce((a, u) => a + 0.10 + 0.05 * (u.star - 1), 0);
@@ -342,14 +404,14 @@
   function benchUnit(G, id) { const u = G.roster.find(x => x.id === id); if (u) u.pos = null; }
 
   /* ---------- 민원 웨이브 생성 ---------- */
-  function enemyScale(day) { return { hp: 1 + 0.26 * (day - 1) + (day > FINAL_DAY ? 0.12 * (day - FINAL_DAY) : 0), atk: 1 + 0.08 * (day - 1) }; }
+  function enemyScale(day) { const d = day - 1; return { hp: 1 + 0.2 * d + 0.05 * d * d + (day > FINAL_DAY ? 0.12 * (day - FINAL_DAY) : 0), atk: 1 + 0.08 * d + 0.006 * d * d }; }
   function makeWave(day) {
     const types = ['noise'];
     if (day >= 2) types.push('parcel', 'parking');
     if (day >= 3) types.push('leak');
     if (day >= 4) types.push('call');
     const isBoss = day % 4 === 0;
-    let budget = (60 + 42 * day) * (isBoss ? 0.7 : 1);
+    let budget = (60 + 42 * day) * (1 + 0.03 * (day - 1)) * (isBoss ? 0.7 : 1);
     const list = [];
     while (true) {
       const opts = types.filter(t => ENEMIES[t].cost <= budget);
@@ -393,6 +455,7 @@
         shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
       };
       u.skills.forEach(sk => { sk.cd = sk.cdMax * 0.5; });
+      if (mods.startShield) { u.shield = u.maxHp * mods.startShield; u.shieldT = 8; }
       B.units.push(u);
     });
     if (mods.stunStart) B.stunAll = mods.stunStart;
@@ -406,7 +469,7 @@
       id: B.nextE++, type, row, x: x == null ? W + 30 : x, y: Math.max(ZONE.y0, Math.min(ZONE.y1, LANES[row] + ri(-45, 45))),
       hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16), atk: d.atk * sc.atk, itv: d.itv,
       t: rnd() * d.itv, reach: d.reach, range: d.range || 0, slow: 1, slowT: 0, stunT: B.stunAll || 0,
-      weakT: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
+      weakT: 0, markT: 0, burnT: 0, burnD: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
     B.enemies.push(e);
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
@@ -417,12 +480,14 @@
   function beam(B, x1, y1, x2, y2, col) { B.beams.push({ x1, y1, x2, y2, col: col || '#ffe08a', t: 0 }); }
 
   // ---------- 연출용 이펙트 (화면에 그릴 데이터만 만듭니다) ----------
-  const HITCOL = { guard: '#ffe27a', cleaner: '#bfe9ff', fix: '#ffd1a0', rookie: '#ffffff', accountant: '#ffe08a', counselor: '#ffb3e6', safety: '#cfeeff', elec: '#7ad7ff', manager: '#ff9aa2' };
+  const HITCOL = { guard: '#ffe27a', cleaner: '#bfe9ff', fix: '#ffd1a0', rookie: '#ffffff', accountant: '#ffe08a', counselor: '#ffb3e6', safety: '#cfeeff', elec: '#7ad7ff', manager: '#ff9aa2', gardener: '#b6f29a', plumber: '#9fdcff', patrol: '#fff3a0', welder: '#ffb066', it: '#9bffd0', purifier: '#bfeaff', broadcaster: '#e0b3ff' };
   // 기본 공격 방식: melee(근접 휘두르기) / bolt(번개) / proj(날아가는 물건, spd=초속 px)
   const ATK = {
     guard: { melee: 1 }, cleaner: { melee: 1 },
     fix: { proj: 'wrench', spd: 640 }, rookie: { proj: 'paper', spd: 780 }, accountant: { proj: 'coin', spd: 660 },
     counselor: { proj: 'heart', spd: 540 }, safety: { proj: 'water', spd: 820 }, elec: { bolt: 1 }, manager: { proj: 'doc', spd: 620 },
+    gardener: { melee: 1 }, plumber: { proj: 'wrench', spd: 640 }, patrol: { melee: 1 }, welder: { melee: 1 },
+    it: { proj: 'doc', spd: 700 }, purifier: { proj: 'water', spd: 760 }, broadcaster: { proj: 'paper', spd: 700 },
   };
   const vfx = (B, o) => { o.t = 0; B.vfx.push(o); };
   function bolt(B, x1, y1, x2, y2, col) {
@@ -435,11 +500,20 @@
     B.proj.push({ k: kind, x1: src.x, y1: src.y - 12, x2: tgt.x, y2: tgt.y - 8, t: 0, dur: Math.max(0.12, dist / spd), src, tgt, dmg, side, spin: rnd() * 6 });
   }
 
-  function hitEnemy(B, e, dmg, src) {
+  function hitEnemy(B, e, dmg, src, noProc) {
     if (e.dead) return;
+    if (e.markT > 0) dmg *= 1.3;
     e.hp -= dmg; e.flash = 0.1;
     addFx(B, e.x, e.y - 30, String(Math.round(dmg)), '#fff3b0');
     vfx(B, { k: 'hit', x: e.x, y: e.y - 8, col: (src && HITCOL[src.key]) || '#fff', dur: .28, big: dmg > 30 });
+    if (!noProc && src && src.maxHp && !e.dead) {
+      const mm = B.mods;
+      if (mm.burn) { e.burnT = 3; e.burnD = Math.max(e.burnD || 0, src.atk * mm.burn); }
+      if (mm.chain && rnd() < mm.chain) {
+        const t2 = B.enemies.find(o => !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 130);
+        if (t2) { bolt(B, e.x, e.y - 8, t2.x, t2.y - 8, '#7ad7ff'); hitEnemy(B, t2, dmg * 0.6, src, true); }
+      }
+    }
     if (e.hp <= 0) killEnemy(B, e, src);
   }
   function killEnemy(B, e, src) {
@@ -451,6 +525,7 @@
   }
   function hurtUnit(B, u, dmg, from) {
     if (u.dead) return;
+    dmg *= (1 - (B.mods.res || 0));
     if (u.shield > 0) { const a = Math.min(u.shield, dmg); u.shield -= a; dmg -= a; }
     if (dmg > 0) {
       u.hp -= dmg; u.flash = 0.12; u.kick = from && from.x > u.x ? -1 : 1;
@@ -507,6 +582,41 @@
         E.forEach(e => { e.stunT = Math.max(e.stunT, d); vfx(B, { k: 'stamp', x: e.x, y: e.y - 20, dur: .5 }); });
         vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 20, r1: 90, col: '#ff9aa2', dur: .5 }); addFx(B, u.x, u.y - 60, '소장 결재!', '#ffb3ba'); return true;
       }
+      case 'gardener': {
+        const f = near(u.x, u.y, u.range + 90).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
+        u.cast = 0.4; near(f.x, f.y, 110).forEach(e => { e.stunT = Math.max(e.stunT, 1.4); hitEnemy(B, e, u.atk * 1.2, u); });
+        vfx(B, { k: 'ring', x: f.x, y: f.y, r0: 10, r1: 110, col: '#7fd35a', dur: .6, fill: true }); addFx(B, f.x, f.y - 56, '뿌리 속박!', '#c9f5a8'); return true;
+      }
+      case 'plumber': {
+        const f = near(u.x, u.y, u.range + 100).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
+        u.cast = 0.4; near(f.x, f.y, 120).forEach(e => { hitEnemy(B, e, u.atk * 2.4, u); e.slow = 0.5; e.slowT = 2; });
+        vfx(B, { k: 'cloud', x: f.x, y: f.y, r: 120, col: '#9fdcff', dur: .8 }); addFx(B, f.x, f.y - 56, '수압 폭발!', '#bfe9ff'); return true;
+      }
+      case 'patrol': {
+        const f = near(u.x, u.y, u.range + 160).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
+        u.cast = 0.4; near(f.x, f.y, 160).forEach(e => { e.markT = 5; });
+        vfx(B, { k: 'ring', x: f.x, y: f.y, r0: 12, r1: 150, col: '#fff3a0', dur: .6, fill: true }); addFx(B, f.x, f.y - 56, '손전등 표시!', '#fff3a0'); return true;
+      }
+      case 'welder': {
+        const t = near(u.x, u.y, 110); if (!t.length) return false;
+        u.cast = 0.4; t.forEach(e => { hitEnemy(B, e, u.atk * 1.8, u, true); e.burnT = 4; e.burnD = Math.max(e.burnD || 0, u.atk * 0.4); });
+        vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 14, r1: 110, col: '#ff9a3d', dur: .5, fill: true }); addFx(B, u.x, u.y - 56, '용접 불꽃!', '#ffc28a'); return true;
+      }
+      case 'it': {
+        const t = near(u.x, u.y, u.range + 60).sort((a, b) => a.x - b.x).slice(0, 3); if (!t.length) return false;
+        u.cast = 0.4; t.forEach(e => { bolt(B, u.x, u.y - 14, e.x, e.y - 8, '#7af0a8'); e.stunT = Math.max(e.stunT, 1.2); hitEnemy(B, e, u.atk * 1.4, u, true); });
+        addFx(B, u.x, u.y - 56, '서버 과부하!', '#9bffd0'); return true;
+      }
+      case 'purifier': {
+        if (!A.some(a => a.hp < a.maxHp * 0.9)) return false;
+        u.cast = 0.4; A.forEach(a => { const h = a.maxHp * 0.15; a.hp = Math.min(a.maxHp, a.hp + h); addFx(B, a.x, a.y - 45, '+' + Math.round(h), '#9dffb0'); vfx(B, { k: 'heal', x: a.x, y: a.y, dur: .9 }); });
+        vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 10, r1: 60, col: '#8fe0ff', dur: .5 }); return true;
+      }
+      case 'broadcaster': {
+        if (E.length < 2) return false;
+        u.cast = 0.4; E.forEach(e => { e.slow = 0.55; e.slowT = 3; e.weakT = 3; });
+        vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 20, r1: 220, col: '#e0b3ff', dur: .7 }); addFx(B, u.x, u.y - 60, '안내 방송!', '#ecd0ff'); return true;
+      }
       case 'counselor': {
         const f = near(u.x, u.y, u.range + 60).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
         u.cast = 0.4; near(f.x, f.y, 150).forEach(e => { e.weakT = 4; });
@@ -526,7 +636,7 @@
     while (B.queue.length && B.queue[0].t <= B.t) { const s = B.queue.shift(); spawnEnemy(B, s.type, s.row); }
     B.stunAll = 0;
     // 에어컨 회복
-    if (B.mods.regen) { B.regenT -= dt; if (B.regenT <= 0) { B.regenT = 5; alive(B.units).forEach(u => { u.hp = Math.min(u.maxHp, u.hp + B.mods.regen); }); } }
+    if (B.mods.regen || B.mods.regenP) { B.regenT -= dt; if (B.regenT <= 0) { B.regenT = 5; alive(B.units).forEach(u => { u.hp = Math.min(u.maxHp, u.hp + B.mods.regen + u.maxHp * (B.mods.regenP || 0)); }); } }
 
     const E = alive(B.enemies);
     // 직원: 가까운 민원을 향해 달려가 해치우고, 할 일이 없으면 제자리로 돌아옵니다
@@ -582,6 +692,8 @@
       e.flash = Math.max(0, e.flash - dt); e.anim = Math.max(0, e.anim - dt);
       if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 1; }
       if (e.weakT > 0) e.weakT -= dt;
+      if (e.markT > 0) e.markT -= dt;
+      if (e.burnT > 0) { e.burnT -= dt; e.burnAcc = (e.burnAcc || 0) + dt; if (e.burnAcc >= 1) { e.burnAcc -= 1; hitEnemy(B, e, e.burnD, null, true); vfx(B, { k: 'hit', x: e.x, y: e.y - 14, col: '#ff9a4d', dur: .3 }); if (e.dead) return; } }
       if (e.stunT > 0) { e.stunT -= dt; return; }
       if (d.summon) {
         e.summonT -= dt;
@@ -671,7 +783,7 @@
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
-    recomputeMaxRep, nextDay, startRun, mergeCards, mergeRoll, mergeApply, GRADES, gradeName, unitName,
+    recomputeMaxRep, nextDay, startRun, COMBOS, comboInfo, mergeCards, mergeRoll, mergeApply, GRADES, gradeName, unitName,
   };
   root.MW = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

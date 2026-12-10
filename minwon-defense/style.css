@@ -125,3 +125,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .mc{min-width:88px;padding:10px 8px;border-radius:12px;border:2px solid var(--gc,#888);background:var(--card);color:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit}
 .mc b{color:var(--gc)}.mc span{font-size:18px;font-weight:700}
 .mc.pick{cursor:pointer}
+
+#combos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#combos .cb{border-color:#7a6a3a}
+#combos .cb.on{border-color:var(--gold);color:var(--gold)}
