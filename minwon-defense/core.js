@@ -77,6 +77,18 @@
     },
   };
 
+  /* ---------- 등급 (합성으로 올라가요) ---------- */
+  const GRADES = [
+    { n: '', m: 1, col: '' },
+    { n: '경력직', m: 1.35, col: '#6fd3ff' },
+    { n: '에이스', m: 1.8, col: '#c58bff' },
+    { n: '', m: 2.6, col: '#ffd23f' },   // 명장: 직군마다 이름이 달라요
+  ];
+  const LEGEND = { '현장': '고급 기능장', '사무': '수석 주임', '베테랑': '전설의 반장', '신입': '사내 천재' };
+  const legendTitle = (key) => LEGEND[UNITS[key].tags[0]] || '명장';
+  const gradeName = (key, g) => g >= 3 ? legendTitle(key) : GRADES[g || 0].n;
+  const unitName = (key, g) => (g ? gradeName(key, g) + ' ' : '') + UNITS[key].name;
+
   // 전투 중 이동 속도(px/초)
   const MOVE = { guard: 78, cleaner: 90, fix: 82, rookie: 108, accountant: 70, counselor: 76, safety: 76, elec: 88, manager: 70 };
 
@@ -236,7 +248,7 @@
     G.stats.hires++;
     if (ex) { ex.star++; return { ok: true, merged: ex }; }
     if (G.roster.length >= rosterCap(G)) return { ok: false };
-    const u = { id: G.nextId++, key, star: 1, pos: null };
+    const u = { id: G.nextId++, key, star: 1, grade: 0, pos: null };
     G.roster.push(u);
     if (boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
     return { ok: true, unit: u };
@@ -244,7 +256,44 @@
   function sell(G, id) {
     const i = G.roster.findIndex(u => u.id === id);
     if (i < 0) return 0;
-    const g = 1 + G.roster[i].star; G.roster.splice(i, 1); G.gold += g; return g;
+    const g = 1 + G.roster[i].star + 2 * (G.roster[i].grade || 0); G.roster.splice(i, 1); G.gold += g; return g;
+  }
+
+  /* ---------- 합성: 직원 두 명을 겹치면 확률로 더 높은 등급이 나와요 ---------- */
+  function mergeCheck(G, aId, bId) {
+    const a = G.roster.find(u => u.id === aId), b = G.roster.find(u => u.id === bId);
+    if (!a || !b || a.id === b.id) return { ok: false, why: '합성할 직원 두 명을 골라 주세요' };
+    if ((a.grade || 0) >= 3 && (b.grade || 0) >= 3) return { ok: false, why: '둘 다 이미 최고 등급이에요' };
+    return { ok: true, a, b };
+  }
+  // 후보 카드와 확률. 카드마다 따로 뽑고, 성공한 카드 중 하나를 고를 수 있어요.
+  function mergeCards(G, aId, bId) {
+    const c = mergeCheck(G, aId, bId); if (!c.ok) return c;
+    const g = Math.max(c.a.grade || 0, c.b.grade || 0);
+    const P = [[.80, .20, .01], [.60, .12, .01], [.40, .02, 0]][g] || [0, 0, 0];   // g+1, g+2, 명장
+    const cards = [];
+    const add = (grade, p) => { if (p > 0 && grade <= 3 && grade > g && !cards.some(x => x.grade === grade)) cards.push({ grade, p }); };
+    add(g + 1, P[0]); add(g + 2, P[1]); add(3, P[2]);
+    return { ok: true, a: c.a, b: c.b, g, cards };
+  }
+  function mergeRoll(G, aId, bId) {
+    const m = mergeCards(G, aId, bId); if (!m.ok) return m;
+    const keys = [m.a.key, m.b.key];
+    const rolls = m.cards.map(cd => ({ grade: cd.grade, p: cd.p, hit: rnd() < cd.p, key: keys[Math.floor(rnd() * 2)] }));
+    const star = Math.max(m.a.star, m.b.star);
+    const fail = { grade: m.g, p: 1, hit: true, fail: true, key: (m.a.grade || 0) >= (m.b.grade || 0) ? m.a.key : m.b.key };
+    return { ok: true, rolls, fail, star, a: m.a, b: m.b };
+  }
+  function mergeApply(G, aId, bId, pick, star) {
+    const a = G.roster.find(u => u.id === aId), b = G.roster.find(u => u.id === bId);
+    if (!a || !b) return null;
+    const pos = (b.pos || a.pos) ? Object.assign({}, b.pos || a.pos) : null;
+    G.roster = G.roster.filter(u => u !== a && u !== b);
+    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, pos: null };
+    G.roster.push(u);
+    if (pos) u.pos = pos;
+    G.stats.merges = (G.stats.merges || 0) + 1;
+    return u;
   }
 
   const clampPos = (x, y) => ({ x: Math.max(ZONE.x0, Math.min(ZONE.x1, x)), y: Math.max(ZONE.y0, Math.min(ZONE.y1, y)) });
@@ -326,10 +375,10 @@
       regenT: 5, log: [], quip: [],
     };
     boardUnits(G).forEach(ru => {
-      const d = UNITS[ru.key], m = Math.pow(1.7, ru.star - 1);
+      const d = UNITS[ru.key], gm = GRADES[ru.grade || 0].m, m = Math.pow(1.7, ru.star - 1) * gm;
       const hp = d.hp * m * (1 + mods.hp);
       const u = {
-        id: ru.id, key: ru.key, star: ru.star,
+        id: ru.id, key: ru.key, star: ru.star, grade: ru.grade || 0,
         x: ru.pos.x, y: ru.pos.y, hx: ru.pos.x, hy: ru.pos.y, mv: MOVE[ru.key], face: 1, moving: false,
         hp, maxHp: hp,
         atk: d.atk * m * (1 + mods.atk + (ru.key === 'manager' ? 0 : mods.aura)),
@@ -617,7 +666,7 @@
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
-    recomputeMaxRep, nextDay, startRun,
+    recomputeMaxRep, nextDay, startRun, mergeCards, mergeRoll, mergeApply, GRADES, gradeName, unitName,
   };
   root.MW = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

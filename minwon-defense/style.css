@@ -113,3 +113,15 @@ button{font:inherit;color:inherit;cursor:pointer}
   .btn.go{flex:2 1 140px}
   .info{min-height:0}
 }
+
+/* 합성/등급 */
+.g1{--gc:#6fd3ff}.g2{--gc:#c58bff}.g3{--gc:#ffd23f}
+.ucard.g1,.ucard.g2,.ucard.g3{border-color:var(--gc);box-shadow:0 0 6px var(--gc)}
+.n.g1,.n.g2,.n.g3,.gl.g1,.gl.g2,.gl.g3{color:var(--gc)}
+.mrow{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}
+.mrow .plus{font-size:26px;font-weight:700}
+.mpart{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}
+.mcards{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+.mc{min-width:88px;padding:10px 8px;border-radius:12px;border:2px solid var(--gc,#888);background:var(--card);color:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit}
+.mc b{color:var(--gc)}.mc span{font-size:18px;font-weight:700}
+.mc.pick{cursor:pointer}

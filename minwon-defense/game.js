@@ -222,6 +222,38 @@
     $('mAgain').onclick = () => startRun();
   }
 
+  /* ---------------- 합성 ---------------- */
+  const gTag = (key, g) => `<b class="gl g${g}">${M.unitName(key, g)}</b>`;
+  function showMerge(aId, bId) {
+    const m = M.mergeCards(G, aId, bId);
+    if (!m.ok) { toast(m.why); refresh(); return; }
+    const row = (u) => `<div class="mpart">${pImg(u.key, 'pt')}<small>${M.unitName(u.key, u.grade || 0)} ${stars(u.star)}</small></div>`;
+    const cards = m.cards.map(c => `<div class="mc g${c.grade}"><b>${M.gradeName(m.a.key, c.grade)}</b><span>${Math.round(c.p * 1000) / 10}%</span></div>`).join('');
+    openModal(`<h2>🧬 합성</h2>
+      <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}</div>
+      <p class="sub center">두 직원이 사라지고, 아래 카드가 <b>각각 따로</b> 확률로 나와요.<br>성공한 카드 중 하나를 고르고, 전부 실패하면 <b>B급(등급 그대로)</b> 한 명만 남아요.</p>
+      <div class="mcards">${cards}</div>
+      <div class="row"><button class="btn go" id="mgo">🎲 합성하기</button><button class="btn" id="mno">취소</button></div>`);
+    $('mno').onclick = () => { closeModal(); refresh(); };
+    $('mgo').onclick = () => {
+      const r = M.mergeRoll(G, aId, bId); sfx('click');
+      const hits = r.rolls.filter(x => x.hit);
+      if (!hits.length) return finishMerge(aId, bId, r.fail, r.star, true);
+      if (hits.length === 1) return finishMerge(aId, bId, hits[0], r.star);
+      openModal(`<h2>✨ 합성 성공!</h2><p class="sub center">하나를 골라 주세요</p>
+        <div class="mcards">${hits.map((h, i) => `<button class="mc pick g${h.grade}" data-i="${i}">${pImg(h.key, 'pt')}<b>${M.unitName(h.key, h.grade)}</b></button>`).join('')}</div>`);
+      box.querySelectorAll('.pick').forEach(b => b.onclick = () => finishMerge(aId, bId, hits[Number(b.dataset.i)], r.star));
+    };
+  }
+  function finishMerge(aId, bId, pick, star, failed) {
+    const u = M.mergeApply(G, aId, bId, pick, star); sel = u ? u.id : null;
+    openModal(`<h2>${failed ? '😅 아쉽지만 B급' : pick.grade >= 3 ? '🌟 대박!!' : '🎉 승급!'}</h2>
+      <div class="center">${pImg(pick.key, 'pt big')}<p>${gTag(pick.key, pick.grade)} ${stars(star || 1)}</p></div>
+      <div class="row"><button class="btn go" id="mok">확인</button></div>`);
+    sfx(failed ? 'click' : 'win');
+    $('mok').onclick = () => { closeModal(); refresh(); };
+  }
+
   /* ---------------- 배치 조작 ---------------- */
   function selUnit() { return sel ? G.roster.find(u => u.id === sel) : null; }
   function worldPos(ev) {
@@ -229,13 +261,14 @@
     return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height + VIEW.oy };
   }
   const inZone = (p) => p.x >= ZONE.x0 - 40 && p.x <= ZONE.x1 + 40 && p.y >= ZONE.y0 - 40 && p.y <= ZONE.y1 + 40;
-  let drag = null;
+  let drag = null, mergeFrom = null;
   cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', (ev) => {
     if (!G || G.phase !== 'prep') return;
     const p = worldPos(ev), u = M.unitNear(G, p.x, p.y - 6, 42), prevSel = sel;
+    if (mergeFrom) { const f = mergeFrom; mergeFrom = null; if (u && u.id !== f) { showMerge(f, u.id); return; } }
     if (u) {
-      sel = u.id; drag = { id: u.id, ox: u.pos.x - p.x, oy: u.pos.y - p.y, moved: false, sx: p.x, sy: p.y, wasSel: prevSel === u.id };
+      sel = u.id; drag = { id: u.id, sp: Object.assign({}, u.pos), ox: u.pos.x - p.x, oy: u.pos.y - p.y, moved: false, sx: p.x, sy: p.y, wasSel: prevSel === u.id };
       try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
       sfx('click'); refresh(); return;
     }
@@ -256,6 +289,8 @@
     if (!drag) return;
     const u = G.roster.find(q => q.id === drag.id);
     if (u && u.pos) {
+      const tgt = drag.moved ? G.roster.find(o => o.pos && o.id !== u.id && Math.hypot(o.pos.x - u.pos.x, o.pos.y - u.pos.y) < 34) : null;
+      if (tgt) { u.pos = drag.sp; drag = null; showMerge(u.id, tgt.id); return; }
       if (drag.moved) { M.placeUnit(G, u.id, u.pos.x, u.pos.y); sfx('click'); }
       else if (drag.wasSel) sel = null;
     }
@@ -265,6 +300,7 @@
   $('bench').addEventListener('click', (ev) => {
     if (!G || G.phase !== 'prep') return;
     const card = ev.target.closest('.ucard');
+    if (card && mergeFrom) { const f = mergeFrom, id = Number(card.dataset.id); mergeFrom = null; if (id !== f) { showMerge(f, id); return; } }
     if (card) { const id = Number(card.dataset.id); sel = sel === id ? null : id; sfx('click'); refresh(); return; }
     const cur = selUnit();
     if (cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; sfx('click'); refresh(); }
@@ -318,8 +354,8 @@
 
   /* ---------------- 패널 갱신 ---------------- */
   function unitCard(u) {
-    const d = UNITS[u.key];
-    return `<div class="ucard ${sel === u.id ? 'sel' : ''}" data-id="${u.id}" title="${d.name}">
+    const d = UNITS[u.key], g = u.grade || 0;
+    return `<div class="ucard ${sel === u.id ? 'sel' : ''} ${g ? 'g' + g : ''}" data-id="${u.id}" title="${M.unitName(u.key, g)}">
       <span class="st">${stars(u.star)}</span>${pImg(u.key, 'pt sm')}<small>${d.name.split(' ')[1]}</small></div>`;
   }
   function refresh() {
@@ -350,17 +386,19 @@
     // 정보
     const u = selUnit();
     if (u) {
-      const d = UNITS[u.key], m = Math.pow(1.7, u.star - 1);
-      $('info').innerHTML = `<b class="n">${d.name} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
+      const d = UNITS[u.key], m = Math.pow(1.7, u.star - 1) * M.GRADES[u.grade || 0].m;
+      $('info').innerHTML = `<b class="n g${u.grade || 0}">${M.unitName(u.key, u.grade || 0)} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
         체력 ${Math.round(d.hp * m)} · 공격 ${(d.atk * m).toFixed(1)} · 사거리 ${d.range}<br>
         <span class="k">${d.skill}</span>: ${d.desc}<br>
         <button class="mini" id="iBench">${u.pos ? '⬇ 대기석으로' : ''}</button>
-        <button class="mini" id="iSell">퇴사 (+${1 + u.star}💰)</button>`;
+        <button class="mini" id="iMerge">🧬 합성</button>
+        <button class="mini" id="iSell">퇴사 (+${1 + u.star + 2 * (u.grade || 0)}💰)</button>`;
+      $('iMerge').onclick = () => { if (!prep) return; mergeFrom = u.id; toast('합성할 짝을 누르세요 (배치된 직원 또는 대기석). 끌어서 겹쳐도 돼요'); };
       const ib = $('iBench'); if (ib) { if (!u.pos) ib.remove(); else ib.onclick = () => { M.benchUnit(G, u.id); sel = null; refresh(); }; }
       $('iSell').onclick = () => { if (prep) { M.sell(G, u.id); sel = null; sfx('click'); refresh(); } };
     } else {
       $('info').innerHTML = prep ?
-        '직원을 <b>끌어서</b> 원하는 곳에 세우세요. (대기석 직원은 선택한 뒤 배치 구역을 눌러요) 전투가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 잡아요. 오른쪽에 설수록 민원과 먼저 만나요.' :
+        '직원을 다른 직원 위로 <b>끌어다 놓으면 합성</b>(확률로 승급)! 직원을 <b>끌어서</b> 원하는 곳에 세우세요. (대기석 직원은 선택한 뒤 배치 구역을 눌러요) 전투가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 잡아요. 오른쪽에 설수록 민원과 먼저 만나요.' :
         (G.phase === 'battle' ? '근무 중… 전투는 자동으로 진행돼요.' : '');
     }
 
@@ -496,7 +534,13 @@
   }
 
   function drawUnit(u, x, y, ts, st) {
+    const g = u.grade || 0, gc = M.GRADES[g].col;
+    if (g) { // 등급 오라
+      ctx.save(); ctx.globalAlpha = .28 + .1 * Math.sin(ts / 260); ctx.fillStyle = gc;
+      ctx.beginPath(); ctx.ellipse(x, y + 38, 30 + g * 3, 10 + g, 0, 0, 6.3); ctx.fill(); ctx.restore();
+    }
     ART.person(ctx, u.key, x, y, ts / 1000, st);
+    if (g) label(M.gradeName(u.key, g), x, y - 68, 11, gc);
     if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, 13, '#ffd36b');
   }
 
