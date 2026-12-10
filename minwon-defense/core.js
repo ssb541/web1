@@ -7,11 +7,11 @@
 
   const W = 960, H = 540;
   const LANES = [170, 290, 410];      // 레인(행) y 좌표
-  const ZONE = { x0: 90, x1: 480, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
+  const ZONE = { x0: 90, x1: 440, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
   const DOORX = 60;                   // 관리사무소 입구
   const FINAL_DAY = 12;
-  const SEE_X = 580;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지 않습니다
-  const CHASE_X = 520;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
+  const SEE_X = 520;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지도, 공격·스킬로 맞히지도 못합니다
+  const CHASE_X = 470;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
 
   /* ---------- 난수 (테스트용 시드 지원) ---------- */
   let rnd = Math.random;
@@ -551,7 +551,7 @@
       const mm = B.mods;
       if (mm.burn) { e.burnT = 3; e.burnD = Math.max(e.burnD || 0, src.atk * mm.burn); }
       if (mm.chain && rnd() < mm.chain) {
-        const t2 = B.enemies.find(o => !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 130);
+        const t2 = B.enemies.find(o => !o.dead && o.x <= SEE_X && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 130);
         if (t2) { bolt(B, e.x, e.y - 8, t2.x, t2.y - 8, '#7ad7ff'); hitEnemy(B, t2, dmg * 0.6, src, true); }
       }
     }
@@ -584,7 +584,7 @@
 
   function castSkill(B, u, sk) {
     const E = alive(B.enemies), A = alive(B.units);
-    const near = (cx, cy, r) => E.filter(e => Math.hypot(e.x - cx, e.y - cy) <= r);
+    const near = (cx, cy, r) => E.filter(e => e.x <= SEE_X && Math.hypot(e.x - cx, e.y - cy) <= r);   // 화면에 보이는 민원만
     const m = Math.pow(1.7, u.star - 1);
     switch (sk) {
       case 'guard': {
@@ -713,7 +713,7 @@
       u.cast = Math.max(0, (u.cast || 0) - dt);
       if (u.t <= 0) {
         let at = null, ad = 1e9;
-        E.forEach(e => { if (e.dead) return; const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd <= u.range + 6 && dd < ad) { ad = dd; at = e; } });
+        E.forEach(e => { if (e.dead || e.x > SEE_X) return; const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd <= u.range + 6 && dd < ad) { ad = dd; at = e; } });
         if (at) {
           u.t = u.itv; u.anim = 0.24; if (at.x !== u.x) u.face = at.x > u.x ? 1 : -1;
           const a = ATK[u.key];
@@ -722,7 +722,7 @@
             hitEnemy(B, at, u.atk, u);
           } else if (a.bolt) {
             bolt(B, u.x + u.face * 14, u.y - 14, at.x, at.y - 8, '#7ad7ff'); hitEnemy(B, at, u.atk, u);
-            const t2 = E.find(e => !e.dead && e !== at && Math.hypot(e.x - at.x, e.y - at.y) < 130);
+            const t2 = E.find(e => !e.dead && e.x <= SEE_X && e !== at && Math.hypot(e.x - at.x, e.y - at.y) < 130);
             if (t2) { bolt(B, at.x, at.y - 8, t2.x, t2.y - 8, '#7ad7ff'); hitEnemy(B, t2, u.atk * 0.6, u); }
           } else shoot(B, u, at, a.proj, u.atk, a.spd, 'u');
         } else u.t = 0;
@@ -751,7 +751,7 @@
       U.forEach(u => { if (u.dead) return; const dd = Math.hypot(u.x - e.x, u.y - e.y); if (dd < bd) { bd = dd; tu = u; } });
       const atkR = e.range || e.reach;
       e.moving = false;
-      if (tu && bd <= atkR) {
+      if (tu && bd <= atkR && e.x <= SEE_X) {   // 화면 안으로 들어온 뒤에만 공격 (양쪽 모두 보이는 곳에서 싸움)
         if (e.t <= 0) {
           e.t = e.itv; e.anim = 0.26; const dmg = e.atk * (e.weakT > 0 ? 0.6 : 1);
           if (e.range) shoot(B, e, tu, 'wave', dmg, 420, 'e');
@@ -762,7 +762,7 @@
         }
       } else {
         const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : 1) * (B.bcT > 0 ? 0.5 : 1);   // 화면 밖에서는 서둘러 입장
-        if (tu) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = Math.min(v, Math.max(0, dd - atkR + 2)); e.x += dx / dd * st; e.y += dy / dd * st; }
+        if (tu) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = e.x > SEE_X ? v : Math.min(v, Math.max(0, dd - atkR + 2)); e.x += dx / dd * st; e.y += dy / dd * st; }
         else e.x -= v;   // 직원이 모두 쓰러졌을 때만 관리사무소로 향함
         e.moving = true;
         e.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, e.y));
