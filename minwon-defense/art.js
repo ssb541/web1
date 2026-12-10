@@ -245,9 +245,9 @@
     c.save();
     c.translate(x + (st.lunge || 0), y + idle * 0.5 + hop); c.scale(st.flip ? -s : s, s);
     if (st.dead) { const f = Math.min(1, (st.deadT || 0) / 0.35); c.translate(0, 4 + f * 16); c.rotate(f * 1.45); c.globalAlpha = 0.55; }
-    else if (st.lean) c.rotate(st.lean * 0.12);
-    const cx = 0, cy = 0, hy = -21 + idle * 0.4;
-    E(c, 0, 38, 21, 6, 'rgba(0,0,0,.28)', 0);
+    else c.rotate((st.lean || 0) * 0.12 + (st.walk ? 0.05 : Math.sin(t * 2.6 + (st.seed || 0)) * 0.012));
+    const cx = 0, cy = 0, hy = -21 + idle * 0.4 + (st.walk ? Math.sin(t * 24) * 0.9 : 0);
+    E(c, 0, 38, 21 + hop * 0.7, 6 + hop * 0.15, 'rgba(0,0,0,.28)', 0);
     // 다리 + 신발
     const lg = walk * 4;
     R(c, -11 - lg * 0.6, 22, 9, 15 - Math.max(0, lg), 3, o.pants, 2.5); R(c, 2 + lg * 0.6, 22, 9, 15 + Math.min(0, lg), 3, o.pants, 2.5);
@@ -257,12 +257,12 @@
     R(c, -16, -3, 32, 28, 10, o.shirt, 3);
     R(c, -15, 13, 30, 11, 8, 'rgba(0,0,0,.11)', 0); line(c, -11, 1, -11, 9, 2.2, 'rgba(255,255,255,.3)');
     // 팔 (뒤)
-    c.save(); c.translate(-19, 4); c.rotate((st.cheer || 0) * 2.5); c.translate(19, -4);
+    c.save(); c.translate(-19, 4); c.rotate((st.cheer || 0) * 2.5 + (st.walk ? walk * 0.5 : 0)); c.translate(19, -4);
     R(c, -23, 2, 8, 19, 4, o.shirt, 2.5); C(c, -19, 23, 4.2, o.glove || o.skin, 2);
     c.restore();
     if (o.body) o.body(c, cx, cy);
     // 팔 (앞) + 들고 있는 물건
-    c.save(); c.translate(19, 4); c.rotate(st.swing || 0); c.translate(-19, -4);
+    c.save(); c.translate(19, 4); c.rotate((st.swing || 0) + (st.walk && !st.swing ? -walk * 0.5 : 0)); c.translate(-19, -4);
     if (o.hold) o.hold(c, 20, 18, t);
     R(c, 15, 2, 8, 19, 4, o.shirt, 2.5); C(c, 19, 23, 4.2, o.glove || o.skin, 2);
     c.restore();
@@ -333,6 +333,125 @@
   };
   ENEMY_ART.drip = ENEMY_ART.leak;
 
+  /* =====================================================================
+   *  민원 좀비 (사람 모양) — 왼쪽(관리사무소 방향)을 보고 걸어옵니다
+   *  원점 = 몸 중심, 발바닥은 y+37. st: {moving, atk(0~1 공격 모션)}
+   * ===================================================================== */
+  function zarm(c, sx, sy, ang, len, wd, col, skin) {
+    c.save(); c.translate(sx, sy); c.rotate(ang);
+    R(c, -wd / 2, -2, wd, len, wd / 2, col, 2.5); C(c, 0, len + 2, 4.8, skin, 2.2);
+    c.restore();
+    return [sx - Math.sin(ang) * (len + 2), sy + Math.cos(ang) * (len + 2)];
+  }
+  function zface(c, t, hx, hy, o) {
+    const e = o.eyes;
+    if (e === 'rage') angryEyes(c, hx, hy, 0.78, -1.5);
+    else if (e === 'x') { [-1, 1].forEach(sg => { const x = hx + sg * 6.5; line(c, x - 3, hy - 3, x + 3, hy + 3, 2.4); line(c, x + 3, hy - 3, x - 3, hy + 3, 2.4); }); }
+    else if (e === 'spiral') { [-1, 1].forEach(sg => { const x = hx + sg * 6.5; C(c, x, hy, 4.6, '#fff', 1.8); c.strokeStyle = OUT; c.lineWidth = 1.3; c.beginPath(); for (let a = 0; a < 9; a += .5) c.lineTo(x + Math.cos(a + t * 6) * a * .45, hy + Math.sin(a + t * 6) * a * .45); c.stroke(); }); }
+    else { // 피곤한 눈 (다크서클 + 반쯤 감김)
+      [-1, 1].forEach(sg => { const x = hx + sg * 6.5; E(c, x, hy + 4.5, 5.2, 2.4, 'rgba(90,60,120,.45)', 0); E(c, x, hy, 4.4, 4.6, '#f4f4e4', 1.8); C(c, x - 1.4, hy + 0.6, 1.9, OUT, 0); R(c, x - 5, hy - 5.6, 10, 5, 2, o.skin, 0); line(c, x - 5, hy - 0.8, x + 5, hy - 1.8, 2); });
+    }
+    const mo = o.shout ? 6.5 : 4 + Math.sin(t * 5) * 1.3;
+    E(c, hx - 1, hy + 10, o.shout ? 6.5 : 5.2, mo, '#3a1018', 2); R(c, hx - 5, hy + 6.5, 8, 3, 1, '#fff', 0); E(c, hx - 1, hy + 12.5, 3, 1.8, '#d9576b', 0);
+  }
+  function zombie(c, t, st, o) {
+    st = st || {};
+    o = Object.assign({ skin: '#b9d3a2', shirt: '#6a7a9c', pants: '#3d4560', shoe: '#2f2a3a', w: 1, eyes: 'tired', sway: 0, speed: 7, lean: 0 }, o);
+    const w = o.w, mv = st.moving !== false, ph = t * o.speed, atk = st.atk || 0;
+    const bob = mv ? Math.abs(Math.sin(ph)) * 2.8 : Math.sin(t * 2.2) * 1.2;
+    const lg = mv ? Math.sin(ph) * 6 : 0;
+    c.save(); c.translate(0, -bob); c.rotate(-0.07 - o.lean - atk * 0.16 + (o.sway ? Math.sin(t * 2.4) * o.sway : 0));
+    if (o.back) o.back(c, t, st);
+    // 다리
+    R(c, -10 * w - lg * .6, 22, 9 * w, 14 - Math.max(0, lg * .4), 3, o.pants, 2.5); R(c, 2 * w + lg * .6, 22, 9 * w, 14 + Math.min(0, lg * .4), 3, o.pants, 2.5);
+    R(c, -14 * w - lg, 32 - Math.max(0, lg * .5), 13 * w, 6, 3, o.shoe, 2); R(c, 1 * w + lg, 32 + Math.min(0, lg * .5), 13 * w, 6, 3, o.shoe, 2);
+    // 뒤쪽 팔(몸 뒤)
+    zarm(c, 9 * w, 5, 1.25 + Math.sin(ph + 3) * 0.13 + atk * 0.2, 17, 8, o.shirt, o.skin);
+    // 몸통 + 찢어진 옷자락
+    R(c, -14 * w, -4, 28 * w, 29, 9, o.shirt, 3);
+    poly(c, [[-14 * w + 2, 23], [-9 * w, 29], [-5 * w, 24], [0, 30], [5 * w, 24], [10 * w, 29], [14 * w - 2, 23]], o.shirt, 0);
+    E(c, 3 * w, 14, 5 * w, 8, 'rgba(0,0,0,.10)', 0);
+    if (o.body) o.body(c, t, st);
+    // 앞쪽 팔: 앞으로 뻗은 좀비 자세, 공격 때는 크게 휘두름
+    const aa = 1.5 + Math.sin(ph) * 0.13 - Math.sin(atk * PI) * 0.9;
+    const hand = zarm(c, -9 * w, 4, aa, 19, 8.5, o.shirt, o.skin);
+    if (o.hold) o.hold(c, t, hand[0], hand[1], st);
+    // 머리 (살짝 기울어져 흔들림)
+    const hx = -4, hy = -22 + (mv ? Math.sin(ph * 2) * 0.9 : 0);
+    c.save(); c.translate(hx, hy + 6); c.rotate(-0.1 + Math.sin(t * 1.7) * 0.07 + atk * 0.1); c.translate(-hx, -(hy + 6));
+    if (o.hairBack) o.hairBack(c, hx, hy, t);
+    C(c, hx - 15, hy + 3, 3.4, o.skin, 2); C(c, hx + 15, hy + 3, 3.4, o.skin, 2);
+    C(c, hx, hy, 16, o.skin, 3);
+    E(c, hx + 8, hy - 6, 4, 5, 'rgba(60,90,70,.22)', 0); E(c, hx - 9, hy + 5, 3, 2.5, 'rgba(255,120,120,.3)', 0);   // 얼룩/볼
+    if (o.scar) { line(c, hx + 4, hy - 13, hx + 9, hy - 5, 1.8); [0, 1, 2].forEach(i => line(c, hx + 3 + i * 2.6, hy - 11 + i * 3.4, hx + 7 + i * 2.6, hy - 8 + i * 3.4, 1.3)); }
+    zface(c, t, hx, hy, Object.assign({}, o, { shout: o.shout || atk > 0.2 }));
+    if (o.top) o.top(c, hx, hy, t);
+    c.restore();
+    c.restore();
+  }
+  const drop = (c, x, y, r, col) => { c.beginPath(); c.moveTo(x, y - r * 1.6); c.quadraticCurveTo(x + r * 1.1, y, x, y + r * .7); c.quadraticCurveTo(x - r * 1.1, y, x, y - r * 1.6); fs(c, col, 1.6); };
+
+  ENEMY_ART.noise = (c, t, st) => zombie(c, t, st, {
+    skin: '#a9c9b4', shirt: '#9cc4ff', pants: '#7aa3e6', eyes: 'tired', speed: 6.5,
+    back(c, t) { for (let i = 0; i < 3; i++) { const r = 24 + i * 8 + ((t * 36) % 14); c.globalAlpha = Math.max(0, 1 - (r - 24) / 36); c.strokeStyle = '#d6c4ff'; c.lineWidth = 3; c.beginPath(); c.arc(-10, 2, r, PI * 0.86, PI * 1.14); c.stroke(); } c.globalAlpha = 1; },
+    body(c) { [4, 11, 18].forEach(y => line(c, -13, y, 13, y, 1.6, 'rgba(255,255,255,.6)')); },
+    hairBack(c, x, y) { R(c, x - 17, y - 12, 34, 22, 11, '#5a4636', 3); },
+    top(c, x, y) { dome(c, x, y - 3, 16, '#5a4636', 3); poly(c, [[x - 16, y - 8], [x + 12, y - 14], [x + 24, y + 6], [x + 12, y - 5]], '#e8575d', 2.5); C(c, x + 24, y + 7, 4.5, '#fff', 2); R(c, x - 17, y - 9, 30, 5, 2.5, '#fff', 2); },
+    hold(c, t, x, y) { R(c, x - 17, y - 12, 26, 24, 8, '#fff', 2.5); line(c, x - 12, y - 4, x + 4, y - 4, 1.4, '#c9d3e6'); },
+  });
+  ENEMY_ART.parcel = (c, t, st) => zombie(c, t, st, {
+    skin: '#c9d6a8', shirt: '#3b3f55', pants: '#2b2f40', eyes: 'tired', speed: 8,
+    top(c, x, y) { dome(c, x, y - 3, 16.5, '#3d78c9', 3); R(c, x - 25, y - 5, 28, 6, 3, '#2f5f9e', 2.5); R(c, x - 5, y - 12, 9, 6, 2, '#fff', 1.5); },
+    hold(c, t, x, y) { R(c, x - 20, y - 14, 30, 28, 4, '#d39a52', 3); c.fillStyle = '#efd9a8'; c.fillRect(x - 8, y - 13, 7, 26); R(c, x - 17, y + 1, 11, 8, 1.5, '#fff', 1.4); },
+  });
+  ENEMY_ART.parking = (c, t, st) => zombie(c, t, st, {
+    skin: '#e3a38b', shirt: '#ececec', pants: '#4a4f66', w: 1.22, eyes: 'rage', speed: 5, shout: true,
+    body(c) { R(c, -17, -3, 34, 27, 8, '#f08a2b', 2.5); [6, 15].forEach(y => { c.fillStyle = '#f5f5dc'; c.fillRect(-16, y, 32, 3.5); }); },
+    top(c, x, y) { E(c, x + 1, y - 14, 10, 3.5, '#6a5a4a', 0); C(c, x + 14, y + 4, 4, '#e8858f', 0); },
+    hold(c, t, x, y) { line(c, x - 4, y - 30, x - 4, y + 6, 3.2); R(c, x - 14, y - 36, 20, 17, 3, '#3b82f6', 2.2); c.fillStyle = '#fff'; c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', x - 4, y - 27); },
+  });
+  ENEMY_ART.leak = (c, t, st) => zombie(c, t, st, {
+    skin: '#8fd0e0', shirt: '#4f93c9', pants: '#2f5f8a', eyes: 'x', speed: 5,
+    back(c, t) { E(c, 0, 37, 24, 5, 'rgba(79,195,247,.55)', 0); for (let i = 0; i < 3; i++) { const k = (t * 1.3 + i * .33) % 1; c.globalAlpha = 1 - k; drop(c, -14 + i * 14, -8 + k * 44, 3.2, '#8fe0ff'); } c.globalAlpha = 1; },
+    hairBack(c, x, y) { R(c, x - 17, y - 12, 34, 30, 12, '#2c4a66', 3); },
+    top(c, x, y) { dome(c, x, y - 2, 16, '#2c4a66', 3); drop(c, x + 16, y + 12 + Math.sin(t * 4) * 2, 3, '#8fe0ff'); },
+    body(c) { drop(c, -6, 18, 3, '#8fe0ff'); drop(c, 7, 8, 2.4, '#8fe0ff'); },
+  });
+  ENEMY_ART.drip = ENEMY_ART.leak;
+  ENEMY_ART.call = (c, t, st) => zombie(c, t, st, {
+    skin: '#d3d9a8', shirt: '#e56f8f', pants: '#5a4a6a', eyes: 'rage', speed: 5.5, shout: true,
+    body(c) { [[-6, 4], [6, 9], [-3, 16], [8, 19]].forEach(p => C(c, p[0], p[1], 2.2, '#fff3b0', 0)); R(c, -9, 12, 18, 12, 3, '#f1e3a0', 1.8); },
+    hairBack(c, x, y) { R(c, x - 20, y - 13, 40, 34, 16, '#7a4a3a', 3); },
+    top(c, x, y) { dome(c, x, y - 2, 17, '#7a4a3a', 3); [[-13, -9], [-4, -14], [6, -13], [14, -7]].forEach(p => { R(c, x + p[0] - 4, y + p[1] - 3, 9, 6, 3, '#ff9fc4', 1.8); }); },
+    hold(c, t, x, y) {
+      poly(c, [[x - 4, y - 4], [x - 26, y - 14], [x - 26, y + 12], [x - 4, y + 4]], '#f0d44a', 2.6); R(c, x - 6, y - 5, 9, 10, 2, '#d94b4b', 2);
+      c.strokeStyle = '#ffb4b4'; c.lineWidth = 2.5; c.lineCap = 'round'; for (let i = 0; i < 2; i++) { c.globalAlpha = 1 - ((t * 3 + i * .5) % 1); c.beginPath(); c.arc(x - 28 - i * 7, y, 8 + i * 6, PI * .7, PI * 1.3); c.stroke(); } c.globalAlpha = 1;
+    },
+  });
+  // 새 민원: 진상 취객 / 배달 라이더 / 베란다 흡연러
+  ENEMY_ART.drunk = (c, t, st) => zombie(c, t, st, {
+    skin: '#e8a898', shirt: '#2f3350', pants: '#3b4260', w: 1.08, eyes: 'spiral', sway: 0.13, speed: 4.2,
+    body(c) { poly(c, [[-7, -3], [0, 6], [7, -3]], '#fff', 1.8); poly(c, [[-1, 4], [-4, 8], [-1, 22], [3, 9]], '#d94a4a', 1.8); },
+    hairBack(c, x, y) { R(c, x - 17, y - 12, 34, 20, 10, '#9a9aa8', 3); },
+    top(c, x, y, t) { dome(c, x, y - 3, 16, '#9a9aa8', 3); C(c, x - 9, y + 4, 4, '#ff7a7a', 0); E(c, x + 1, y + 5, 4.5, 3.5, '#f07060', 1.6); c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('딸꾹', x + 14, y - 22 - ((t * 10) % 8)); },
+    hold(c, t, x, y) { c.save(); c.translate(x - 4, y); c.rotate(-0.5 + Math.sin(t * 3) * .2); R(c, -4, -18, 8, 24, 3, '#3f9e4a', 2.2); R(c, -2, -26, 4, 9, 1.5, '#3f9e4a', 2); R(c, -3.5, -6, 7, 9, 1, '#f1e8c8', 1); c.restore(); },
+  });
+  ENEMY_ART.rider = (c, t, st) => zombie(c, t, st, {
+    skin: '#c4d8a0', shirt: '#18b6a0', pants: '#2c3a50', w: 0.92, eyes: 'rage', speed: 13, lean: 0.14,
+    back(c, t) { R(c, 6, -10, 24, 28, 4, '#18b6a0', 3); R(c, 9, -6, 18, 9, 2, '#0e8f7c', 1.5); line(c, 12, 14, 24, 14, 2, '#0e8f7c'); for (let i = 0; i < 3; i++) line(c, 34 + i * 6, -2 + i * 9, 48 + i * 8, -2 + i * 9, 2, 'rgba(255,255,255,.55)'); },
+    top(c, x, y) { dome(c, x, y - 2, 17.5, '#ffd23f', 3); R(c, x - 20, y - 4, 22, 9, 4, '#2b2540', 2); R(c, x - 17, y - 2, 16, 4, 2, 'rgba(160,230,255,.7)', 0); },
+  });
+  ENEMY_ART.smoker = (c, t, st) => zombie(c, t, st, {
+    skin: '#c8d0a8', shirt: '#f2f2f2', pants: '#7a8a9c', eyes: 'tired', speed: 5.2,
+    body(c) { R(c, -14, 8, 28, 4, 0, '#8aa6d8', 0); R(c, 6, -6, 9, 22, 4, '#f4c28a', 2); },
+    hairBack(c, x, y) { R(c, x - 17, y - 12, 34, 22, 11, '#6a6a72', 3); },
+    top(c, x, y, t) {
+      dome(c, x, y - 3, 16, '#6a6a72', 3); R(c, x - 20, y + 8, 12, 3, 1.5, '#fff', 1.4); C(c, x - 21, y + 9.5, 1.8, '#ff7a30', 0);
+      for (let i = 0; i < 3; i++) { const k = (t * .9 + i * .33) % 1; c.globalAlpha = (1 - k) * .75; C(c, x - 24 - k * 14, y + 8 - k * 30 + Math.sin(k * 8 + i) * 3, 4 + k * 6, '#e6e6ee', 0); } c.globalAlpha = 1;
+    },
+    hold(c, t, x, y) { R(c, x - 5, y - 5, 10, 10, 2, '#d0d0d8', 1.8); C(c, x, y, 2, '#ff7a30', 0); },
+  });
+
   function bossBase(c, bodyCol, headCol) {
     R(c, -22, 4, 44, 32, 10, bodyCol, 3); R(c, -8, 34, 8, 8, 3, '#3a3248', 2); R(c, 2, 34, 8, 8, 3, '#3a3248', 2);
     C(c, 0, -14, 22, headCol, 3);
@@ -361,28 +480,40 @@
     const on = Math.floor(t * 2) % 2 === 0;
     R(c, -38, -44, 36, 14, 5, on ? '#ff3b4e' : '#b02a38', 2); c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LIVE', -20, -37);
   };
-  ENEMY_ART.boss3 = function (c, t) {
-    E(c, 0, 40, 40, 6, 'rgba(0,0,0,.25)', 0);
-    R(c, -40, 30, 80, 9, 2, '#b9ad92', 2.5);
-    R(c, -34, 8, 68, 24, 3, '#8b6f47', 3);
-    for (let i = 0; i < 4; i++) R(c, -29 + i * 19, -14, 10, 24, 2, '#f0e8d2', 2.5);
-    poly(c, [[-40, -14], [0, -40], [40, -14]], '#d8c9a4', 3);
-    C(c, 0, -22, 5, '#e8433b', 2);
-    [-1, 1].forEach(s => { E(c, s * 11, 20, 5.5, 6, '#fff', 2); C(c, s * 11 - 1.5, 21, 2.5, OUT, 0); line(c, s * 17, 11, s * 4, 16, 3.2); });
-    E(c, 0, 29, 9, 3.5, '#3a1a1a', 2);
-    const sw = Math.sin(t * 8) * 0.35;
-    c.save(); c.translate(38, 0); c.rotate(-0.6 + sw); R(c, -2, -3, 5, 28, 2, '#6b4a2b', 2); R(c, -8, -10, 17, 9, 3, '#8b5e34', 2.5); c.restore();
+
+  // 보스: 입주자대표회의 — 의장 + 양옆 위원들
+  ENEMY_ART.boss3 = function (c, t, st) {
+    st = st || {};
+    const bob = Math.sin(t * 2.4) * 1.5, ph = t * 3;
+    E(c, 0, 40, 42, 6, 'rgba(0,0,0,.25)', 0);
+    [-1, 1].forEach(s => { // 양옆 위원
+      c.save(); c.translate(s * 34, 8 + Math.sin(t * 2 + s) * 1.5); c.scale(.62, .62);
+      R(c, -15, 8, 30, 30, 8, '#444a63', 3); C(c, 0, -8, 15, '#cfc7a2', 3); dome(c, 0, -10, 15, '#bdbdc8', 3);
+      [-1, 1].forEach(q => { E(c, q * 6, -6, 4, 4.4, '#fff', 1.6); C(c, q * 6 - 1, -5, 1.8, OUT, 0); }); c.strokeStyle = OUT; c.lineWidth = 1.8; [-6, 6].forEach(x => { c.beginPath(); c.arc(x, -6, 5.6, 0, PI * 2); c.stroke(); }); E(c, 0, 4, 5, 3.2, '#3a1018', 1.6);
+      c.restore();
+    });
+    c.save(); c.translate(0, bob);
+    R(c, -34, 26, 68, 16, 3, '#8b6f47', 3); R(c, -28, 28, 56, 3, 0, '#a98a5c', 0);                // 단상
+    R(c, -22, -6, 44, 36, 10, '#2f3350', 3); poly(c, [[-7, -6], [0, 8], [7, -6]], '#fff', 2); poly(c, [[0, 4], [-4, 9], [0, 28], [4, 9]], '#c9a227', 2);
+    C(c, -13, 6, 4, '#ffd23f', 1.8);                                                                // 배지
+    C(c, 0, -26, 20, '#d6c9a0', 3); E(c, 0, -37, 12, 4, '#f2f2f2', 0); [-1, 1].forEach(s => E(c, s * 18, -26, 4, 8, '#f2f2f2', 0));
+    [-1, 1].forEach(s => { E(c, s * 8, -24, 5, 5.5, '#fff', 2); C(c, s * 8 - 1.5, -23, 2.3, OUT, 0); line(c, s * 14, -33, s * 3, -28, 3.2); });
+    E(c, 0, -10, 8, 5 + Math.sin(t * 5) * 1.2, '#3a1018', 2.5); R(c, -5, -14, 10, 3, 1, '#fff', 0);
+    c.strokeStyle = OUT; c.lineWidth = 2; [-8, 8].forEach(x => { c.beginPath(); c.arc(x, -24, 7.5, 0, PI * 2); c.stroke(); });
+    c.restore();
+    c.save(); c.translate(28, -6 + bob); c.rotate(-0.9 + Math.sin(ph * 2) * 0.35 - (st.atk || 0) * 1.2);                 // 의사봉
+    R(c, -2.5, -4, 5, 32, 2, '#6b4a2b', 2); R(c, -10, -12, 20, 11, 4, '#8b5e34', 2.6); c.restore();
   };
 
   function enemy(c, type, x, y, size, t, st) {
     st = st || {};
     if (type === 'raid') type = 'boss3';
     const f = ENEMY_ART[type]; if (!f) return;
-    const sc = size / 50, bounce = Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (st.moving === false ? 0 : 3);
+    const sc = size / 50, own = type !== 'boss1' && type !== 'boss2', bounce = own ? 0 : Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (st.moving === false ? 0 : 3);
     c.save();
     c.translate(x + (st.lunge || 0), y - bounce); c.scale(sc * (1 + (st.squash || 0) * 0.16), sc * (1 - (st.squash || 0) * 0.12));
-    if (type !== 'boss3' && type !== 'boss1' && type !== 'boss2') E(c, 0, 34, 22, 5, 'rgba(0,0,0,.25)', 0);
-    f(c, t + (st.seed || 0));
+    if (type !== 'boss3' && type !== 'boss1' && type !== 'boss2') E(c, 0, 38, 21, 5, 'rgba(0,0,0,.25)', 0);
+    f(c, t + (st.seed || 0), { moving: st.moving, atk: st.squash || 0 });
     if (st.flash) { c.globalAlpha = 0.5; C(c, 0, 0, 34, '#fff', 0); }
     c.restore();
   }

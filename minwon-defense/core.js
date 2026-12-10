@@ -185,12 +185,15 @@
 
   /* ---------- 민원(적) 데이터 ---------- */
   const ENEMIES = {
-    noise:   { name: '층간소음', emoji: '🔊', hp: 30, spd: 58, atk: 4, itv: 1.0, reach: 40, cost: 8, size: 34, leak: 1 },
-    parcel:  { name: '택배 분실', emoji: '📦', hp: 38, spd: 66, atk: 3, itv: 1.0, reach: 38, cost: 10, size: 34, leak: 1, steal: 4 },
-    parking: { name: '주차 분쟁', emoji: '🚗', hp: 125, spd: 26, atk: 11, itv: 1.2, reach: 44, cost: 20, size: 44, leak: 2 },
-    leak:    { name: '누수', emoji: '💧', hp: 55, spd: 36, atk: 5, itv: 1.0, reach: 38, cost: 14, size: 36, leak: 1, split: 'drip' },
-    drip:    { name: '물방울', emoji: '🫧', hp: 16, spd: 52, atk: 3, itv: 1.0, reach: 34, cost: 0, size: 26, leak: 1 },
-    call:    { name: '항의 전화', emoji: '☎️', hp: 42, spd: 30, atk: 5, itv: 1.6, reach: 40, range: 150, cost: 14, size: 34, leak: 1 },
+    noise:   { name: '층간소음 좀비', emoji: '🔊', hp: 30, spd: 58, atk: 4, itv: 1.0, reach: 40, cost: 8, size: 34, leak: 1 },
+    parcel:  { name: '택배 분실 민원인', emoji: '📦', hp: 38, spd: 66, atk: 3, itv: 1.0, reach: 38, cost: 10, size: 34, leak: 1, steal: 4 },
+    parking: { name: '주차 분쟁 아저씨', emoji: '🚗', hp: 125, spd: 26, atk: 11, itv: 1.2, reach: 44, cost: 20, size: 44, leak: 2 },
+    leak:    { name: '누수 좀비', emoji: '💧', hp: 55, spd: 36, atk: 5, itv: 1.0, reach: 38, cost: 14, size: 36, leak: 1, split: 'drip' },
+    drip:    { name: '물귀신 꼬맹이', emoji: '🫧', hp: 16, spd: 52, atk: 3, itv: 1.0, reach: 34, cost: 0, size: 26, leak: 1 },
+    call:    { name: '항의 전화 아줌마', emoji: '☎️', hp: 42, spd: 30, atk: 5, itv: 1.6, reach: 40, range: 150, cost: 14, size: 34, leak: 1 },
+    drunk:   { name: '진상 취객', emoji: '🍺', hp: 95, spd: 30, atk: 7, itv: 1.3, reach: 42, cost: 16, size: 38, leak: 1, sway: 1 },
+    rider:   { name: '배달 라이더', emoji: '🛵', hp: 22, spd: 100, atk: 5, itv: 0.9, reach: 38, cost: 8, size: 34, leak: 1 },
+    smoker:  { name: '베란다 흡연러', emoji: '🚬', hp: 40, spd: 32, atk: 4, itv: 1.5, reach: 40, range: 140, cost: 13, size: 36, leak: 1 },
     boss1:   { name: '악성 민원인', emoji: '😡', hp: 600, spd: 20, atk: 15, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
     boss2:   { name: '악성 유튜버', emoji: '🎥', hp: 1400, spd: 19, atk: 19, itv: 1.2, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'call', summonT: 5.5 },
     boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 4500, spd: 17, atk: 28, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
@@ -204,6 +207,9 @@
     parking: ['"제 자리에 누가 주차했어요!"', '"이중주차 차 좀 빼주세요!"', '"방문차량 주차 왜 막아요?"'],
     leak: ['"천장에서 물이 새요!"', '"화장실 배수구가 역류해요!"'],
     call: ['"여보세요? 소장님 좀 바꿔주세요."', '"엘리베이터 또 고장났어요!"', '"관리비가 왜 이렇게 올랐죠?"'],
+    drunk: ['"어이~ 관리소장 나와봐! 딸꾹!"', '"내가 이 동 반장이야~ 딸꾹!"'],
+    rider: ['"배달 왔는데 문 좀 열어주세요!"', '"공동현관 비번이 뭐예요?"'],
+    smoker: ['"베란다에서 담배 좀 피우는데 뭐 어때서!"', '"냄새 난다고요? 저 아닌데요?"'],
     boss1: ['"내가 누군 줄 알아! 책임자 나와!"'],
     boss2: ['"지금부터 생방송 켭니다? 구독 부탁드려요~"'],
     boss3: ['"관리 방식에 대해 긴급 안건 상정합니다!"'],
@@ -420,8 +426,10 @@
   function makeWave0(day) {
     const types = ['noise'];
     if (day >= 2) types.push('parcel', 'parking');
-    if (day >= 3) types.push('leak');
+    if (day >= 3) types.push('leak', 'rider');
     if (day >= 4) types.push('call');
+    if (day >= 5) types.push('drunk');
+    if (day >= 6) types.push('smoker');
     const isBoss = day % 4 === 0;
     let budget = (60 + 42 * day) * (1 + 0.03 * (day - 1)) * (isBoss ? 0.7 : 1);
     const list = [];
@@ -547,6 +555,7 @@
     e.hp -= dmg; e.flash = 0.1;
     addFx(B, e.x, e.y - 30, String(Math.round(dmg)), '#fff3b0');
     vfx(B, { k: 'hit', x: e.x, y: e.y - 8, col: (src && HITCOL[src.key]) || '#fff', dur: .28, big: dmg > 30 });
+    vfx(B, { k: 'spark', x: e.x, y: e.y - 10, col: (src && HITCOL[src.key]) || '#ffe9a8', s: (e.id * 131 + Math.floor(B.t * 30) * 17) % 997, dur: .42 });
     if (!noProc && src && src.maxHp && !e.dead) {
       const mm = B.mods;
       if (mm.burn) { e.burnT = 3; e.burnD = Math.max(e.burnD || 0, src.atk * mm.burn); }
@@ -761,9 +770,10 @@
           }
         }
       } else {
-        const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : 1) * (B.bcT > 0 ? 0.5 : 1);   // 화면 밖에서는 서둘러 입장
+        const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : e.x > SEE_X + 30 ? 1.5 : 1) * (B.bcT > 0 ? 0.5 : 1);   // 화면 밖에서는 서둘러 입장   // 화면 밖에서는 서둘러 입장
         if (tu) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = e.x > SEE_X ? v : Math.min(v, Math.max(0, dd - atkR + 2)); e.x += dx / dd * st; e.y += dy / dd * st; }
         else e.x -= v;   // 직원이 모두 쓰러졌을 때만 관리사무소로 향함
+        if (d.sway) e.y += Math.sin(B.t * 2.6 + e.bob) * 34 * dt;   // 취객은 갈지자로 걷습니다
         e.moving = true;
         e.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, e.y));
         if (!tu && e.x <= DOORX) {
