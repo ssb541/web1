@@ -13,9 +13,15 @@
   if (params.get('seed')) M.setSeed(Number(params.get('seed')));
 
   let G = null, B = null, sel = null, speed = 1, acc = 0, last = 0, tickerAt = 0;
-  let muted = localStorage.getItem('mw_mute') === '1';
-  const best = () => Number(localStorage.getItem('mw_best') || 0);
-  const wins = () => Number(localStorage.getItem('mw_wins') || 0);
+  // 저장소가 막힌 환경에서도 게임이 켜지도록 안전하게 감쌉니다
+  const mem = {};
+  const store = {
+    get(k) { try { const v = localStorage.getItem(k); return v == null ? (mem[k] || null) : v; } catch (e) { return mem[k] || null; } },
+    set(k, v) { mem[k] = String(v); try { localStorage.setItem(k, String(v)); } catch (e) { /* 무시 */ } },
+  };
+  let muted = store.get('mw_mute') === '1';
+  const best = () => Number(store.get('mw_best') || 0);
+  const wins = () => Number(store.get('mw_wins') || 0);
 
   /* ---------------- 소리 ---------------- */
   let ac = null;
@@ -137,7 +143,7 @@
     if (!res.win) {
       G.phase = 'over'; sfx('lose'); refresh();
       const prevBest = best();
-      if (G.day > prevBest) localStorage.setItem('mw_best', String(G.day));
+      if (G.day > prevBest) store.set('mw_best', String(G.day));
       openModal(`
         <div class="title-art">😵</div>
         <h2 class="center">${G.day}일차에 무너졌어요</h2>
@@ -181,8 +187,8 @@
   function advance() { M.nextDay(G); B = null; beginDraft(); }
 
   function showVictory() {
-    localStorage.setItem('mw_wins', String(wins() + 1));
-    if (G.day > best()) localStorage.setItem('mw_best', String(G.day));
+    store.set('mw_wins', String(wins() + 1));
+    if (G.day > best()) store.set('mw_best', String(G.day));
     openModal(`
       <div class="title-art">🏆</div>
       <h2 class="center">입주자대표회의를 막아냈다!</h2>
@@ -240,7 +246,7 @@
   };
   $('bGo').onclick = startBattle;
   $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('bSpeed').textContent = 'x' + speed; };
-  $('bMute').onclick = () => { muted = !muted; localStorage.setItem('mw_mute', muted ? '1' : '0'); $('bMute').textContent = muted ? '🔇' : '🔊'; };
+  $('bMute').onclick = () => { muted = !muted; store.set('mw_mute', muted ? '1' : '0'); $('bMute').textContent = muted ? '🔇' : '🔊'; };
 
   /* ---------------- 패널 갱신 ---------------- */
   function unitCard(u) {
