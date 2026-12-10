@@ -59,8 +59,8 @@
     },
     accountant: {
       name: '한 경리', emoji: '🧮', tags: ['사무', '땅'], rar: 2,
-      hp: 60, atk: 5, itv: 1.4, range: 195, cd: 9, pref: 0,
-      skill: '예산 집행', desc: '9초마다 모든 동료의 공격 속도를 4초간 25% 올립니다. 배치돼 있으면 승리 골드 +1.',
+      hp: 68, atk: 6, itv: 1.35, range: 195, cd: 8, pref: 0,
+      skill: '예산 집행', desc: '8초마다 모든 동료의 공격 속도를 5초간 25% 올립니다. 배치돼 있으면 승리 골드 +1.',
     },
     counselor: {
       name: '윤 상담사', emoji: '🎧', tags: ['사무', '신입', '물'], rar: 2,
@@ -79,8 +79,8 @@
     },
     manager: {
       name: '오 관리소장', emoji: '👔', tags: ['사무', '베테랑', '땅'], rar: 3,
-      hp: 95, atk: 8, itv: 1.3, range: 150, cd: 10, pref: 1,
-      skill: '소장 결재', desc: '10초마다 모든 적을 1.5초 멈춥니다. 동료 전체 공격력 +10%(상시).',
+      hp: 110, atk: 10, itv: 1.2, range: 150, cd: 9, pref: 1,
+      skill: '소장 결재', desc: '9초마다 모든 적을 1.5초 멈춥니다. 동료 전체 공격력 +10%(상시).',
     },
     gardener: {
       name: '조 조경사', emoji: '🌳', tags: ['현장', '베테랑', '땅'], rar: 1,
@@ -89,8 +89,8 @@
     },
     plumber: {
       name: '배 배관공', emoji: '🚰', tags: ['현장', '신입', '물'], rar: 1,
-      hp: 80, atk: 11, itv: 1.3, range: 120, cd: 8, pref: 1,
-      skill: '수압 폭발', desc: '8초마다 적 무리를 강한 물대포로 쓸어 큰 피해를 주고 느리게 합니다.',
+      hp: 80, atk: 11, itv: 1.3, range: 120, cd: 9, pref: 1,
+      skill: '수압 폭발', desc: '9초마다 적 무리를 강한 물대포로 쓸어 큰 피해를 주고 느리게 합니다.',
     },
     patrol: {
       name: '문 야간순찰', emoji: '🔦', tags: ['현장', '신입', '전기'], rar: 1,
@@ -109,8 +109,8 @@
     },
     purifier: {
       name: '송 정수기기사', emoji: '💦', tags: ['사무', '베테랑', '물'], rar: 2,
-      hp: 62, atk: 5, itv: 1.4, range: 170, cd: 10, pref: 0,
-      skill: '시원한 정수', desc: '10초마다 모든 동료의 체력을 최대치의 15% 회복합니다.',
+      hp: 70, atk: 7, itv: 1.3, range: 170, cd: 8, pref: 0,
+      skill: '시원한 정수', desc: '8초마다 모든 동료의 체력을 최대치의 18% 회복합니다.',
     },
     broadcaster: {
       name: '방 방송담당', emoji: '📢', tags: ['사무', '신입', '전기'], rar: 2,
@@ -264,7 +264,8 @@
   }
 
   function synergyInfo(G) {
-    const keys = new Set(boardUnits(G).map(u => u.key));
+    const keys = new Set();   // 합성으로 물려받은 직원의 직군·속성도 그대로 인정합니다
+    boardUnits(G).forEach(u => { keys.add(u.key); (u.inherit || []).forEach(k => keys.add(k)); });
     const out = [];
     for (const tag in SYNERGY) {
       let n = 0; keys.forEach(k => { if (UNITS[k].tags.includes(tag)) n++; });
@@ -353,7 +354,19 @@
     const cards = [];
     const add = (grade, p) => { if (p > 0 && grade <= 3 && grade > g && !cards.some(x => x.grade === grade)) cards.push({ grade, p }); };
     add(g + 1, P[0]); add(g + 2, P[1]); add(3, P[2]);
-    return { ok: true, a: c.a, b: c.b, g, cards };
+    return { ok: true, a: c.a, b: c.b, g, cards, syn: mergeSynergyPreview(G, c.a, c.b) };
+  }
+  // 합성 뒤 시너지·특별 조합이 어떻게 달라지는지 미리 계산 (물려받은 직군·속성은 그대로 이어져요)
+  function mergeSynergyPreview(G, a, b) {
+    const onBoard = boardUnits(G);
+    if (!a.pos && !b.pos) return { lost: [] };
+    const inh = [a, b].reduce((r, p) => r.concat([p.key], p.inherit || []), []);
+    const after = onBoard.filter(u => u !== a && u !== b).concat({ key: a.key, inherit: inh.filter(k => k !== a.key), pos: true });
+    const f0 = { roster: onBoard }, f1 = { roster: after }, lost = [];
+    const s1 = synergyInfo(f1), c1 = comboInfo(f1);
+    synergyInfo(f0).forEach((x, i) => { if (s1[i].lv < x.lv) lost.push(`${SYNERGY[x.tag].icon || ''}${x.tag} 시너지 약화`); });
+    comboInfo(f0).forEach((c, i) => { if (c.on && !c1[i].on) lost.push(`★ ${c.name} 해제`); });
+    return { lost };
   }
   function mergeRoll(G, aId, bId) {
     const m = mergeCards(G, aId, bId); if (!m.ok) return m;
@@ -409,14 +422,32 @@
     }));
     if (best) u.pos = clampPos(best.x, best.y);
   }
-  // 전체 자동 배치: 강한 순으로 한도만큼 올리고, 역할에 맞게 앞/뒤로 흩어 놓습니다
+  // 전체 자동 배치: 특별 조합·시너지가 최대한 살아나는 조합을 골라 올리고, 역할에 맞게 앞/뒤로 흩어 놓습니다
+  function arrScore(units) {
+    const fake = { roster: units.map(u => ({ key: u.key, inherit: u.inherit, pos: true })) };
+    let sc = 0;
+    units.forEach(u => { sc += 10 * Math.pow(1.7, u.star - 1) * GRADES[u.grade || 0].m * (1 + 0.12 * (UNITS[u.key].rar - 1)); });
+    synergyInfo(fake).forEach(x => { sc += 14 * x.lv + (x.lv < x.th.length && x.n > 0 ? 2.5 * Math.min(1, x.n / x.th[x.lv]) : 0); });
+    comboInfo(fake).forEach(c => { sc += c.on ? 30 : (c.n >= 2 ? 5 * c.n : 0); });
+    return sc;
+  }
   function autoArrange(G) {
     G.roster.forEach(u => u.pos = null);
-    const lim = boardLimit(G);
-    const order = G.roster.slice().sort((a, b) => (b.star - a.star) || (UNITS[b.key].rar - UNITS[a.key].rar));
-    const seen = new Set(), first = [], rest = [];
-    order.forEach(u => { (seen.has(u.key) ? rest : first).push(u); seen.add(u.key); });
-    first.concat(rest).slice(0, lim).sort((a, b) => UNITS[b.key].pref - UNITS[a.key].pref).forEach(u => autoPlaceOne(G, u));
+    const lim = boardLimit(G), all = G.roster.slice();
+    let pick = [];
+    while (pick.length < Math.min(lim, all.length)) {   // 한 명씩, 점수가 가장 많이 오르는 직원을 추가
+      let best = null, bs = -1e9;
+      all.forEach(u => { if (pick.includes(u)) return; const sc = arrScore(pick.concat(u)); if (sc > bs) { bs = sc; best = u; } });
+      pick.push(best);
+    }
+    for (let pass = 0; pass < 2; pass++) {   // 교체해서 더 좋아지면 교체
+      let cur = arrScore(pick);
+      for (let i = 0; i < pick.length; i++) all.forEach(c => {
+        if (pick.includes(c)) return;
+        const t = pick.slice(); t[i] = c; const sc = arrScore(t); if (sc > cur + 0.01) { pick = t; cur = sc; }
+      });
+    }
+    pick.sort((a, b) => UNITS[b.key].pref - UNITS[a.key].pref).forEach(u => autoPlaceOne(G, u));
   }
   function benchUnit(G, id) { const u = G.roster.find(x => x.id === id); if (u) u.pos = null; }
 
@@ -425,18 +456,21 @@
   function makeWave(day, G) { return withStream(G, 'w' + day, () => makeWave0(day)); }
   function makeWave0(day) {
     const types = ['noise'];
-    if (day >= 2) types.push('parcel', 'parking');
-    if (day >= 3) types.push('leak', 'rider');
+    if (day >= 2) types.push('parcel');
+    if (day >= 3) types.push('parking', 'leak', 'rider');   // 주차 분쟁은 3일차부터
     if (day >= 4) types.push('call');
     if (day >= 5) types.push('drunk');
     if (day >= 6) types.push('smoker');
     const isBoss = day % 4 === 0;
-    let budget = (60 + 42 * day) * (1 + 0.03 * (day - 1)) * (isBoss ? 0.7 : 1);
+    const ed = day > FINAL_DAY ? FINAL_DAY + (day - FINAL_DAY) * 0.55 : day;   // 무한 모드 물량 폭증을 완만하게
+    let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1);
     const list = [];
     while (true) {
       const opts = types.filter(t => ENEMIES[t].cost <= budget);
       if (!opts.length) break;
-      const t = pick(opts); list.push(t); budget -= ENEMIES[t].cost;
+      let r = rnd() * opts.reduce((a, o) => a + ENEMIES[o].cost, 0), t = opts[opts.length - 1];   // 비싼 민원일수록 더 자주 뽑아 마릿수가 들쭉날쭉하지 않게
+      for (const o of opts) { r -= ENEMIES[o].cost; if (r <= 0) { t = o; break; } }
+      list.push(t); budget -= ENEMIES[t].cost;
     }
     const span = 18 + day * 1.5;
     const sp = list.map(type => ({ t: 1.5 + rnd() * span, type, row: ri(0, 2) }));
@@ -541,7 +575,7 @@
   function say(B, u, sk) { const a = SAYS[sk] || SAYS[u.key]; if (a) bubble(B, u, a[Math.floor(rnd() * a.length)]); }
 
   function hitEnemy(B, e, dmg, src, noProc) {
-    if (e.dead) return;
+    if (e.dead || e.x > SEE_X) return;   // 화면 밖 민원은 투사체·화상·스킬 모두 맞지 않습니다
     if (e.markT > 0) dmg *= 1.3;
     let crit = false;
     if (!noProc && src && src.maxHp && src.crit && rnd() < src.crit) { dmg *= 1.8; crit = true; }
@@ -624,7 +658,7 @@
       }
       case 'accountant': {
         if (!E.length) return false;
-        u.cast = 0.4; A.forEach(a => { a.buffT = 4; vfx(B, { k: 'coins', x: a.x, y: a.y, dur: .9 }); }); addFx(B, u.x, u.y - 56, '예산 집행! 속도↑', '#ffe08a'); return true;
+        u.cast = 0.4; A.forEach(a => { a.buffT = 5; vfx(B, { k: 'coins', x: a.x, y: a.y, dur: .9 }); }); addFx(B, u.x, u.y - 56, '예산 집행! 속도↑', '#ffe08a'); return true;
       }
       case 'manager': {
         const front = E.filter(e => e.x < 700); if (front.length < 2) return false;
@@ -639,7 +673,7 @@
       }
       case 'plumber': {
         const f = near(u.x, u.y, u.range + 100).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
-        u.cast = 0.4; near(f.x, f.y, 120).forEach(e => { hitEnemy(B, e, u.atk * 2.4, u); e.slow = 0.5; e.slowT = 2; });
+        u.cast = 0.4; near(f.x, f.y, 120).forEach(e => { hitEnemy(B, e, u.atk * 2.2, u); e.slow = 0.5; e.slowT = 2; });
         vfx(B, { k: 'cloud', x: f.x, y: f.y, r: 120, col: '#9fdcff', dur: .8 }); addFx(B, f.x, f.y - 56, '수압 폭발!', '#bfe9ff'); return true;
       }
       case 'patrol': {
@@ -659,7 +693,7 @@
       }
       case 'purifier': {
         if (!A.some(a => a.hp < a.maxHp * 0.9)) return false;
-        u.cast = 0.4; A.forEach(a => { const h = a.maxHp * 0.15; a.hp = Math.min(a.maxHp, a.hp + h); addFx(B, a.x, a.y - 45, '+' + Math.round(h), '#9dffb0'); vfx(B, { k: 'heal', x: a.x, y: a.y, dur: .9 }); });
+        u.cast = 0.4; A.forEach(a => { const h = a.maxHp * 0.18; a.hp = Math.min(a.maxHp, a.hp + h); addFx(B, a.x, a.y - 45, '+' + Math.round(h), '#9dffb0'); vfx(B, { k: 'heal', x: a.x, y: a.y, dur: .9 }); });
         vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 10, r1: 60, col: '#8fe0ff', dur: .5 }); return true;
       }
       case 'broadcaster': {
@@ -748,7 +782,7 @@
       if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 1; }
       if (e.weakT > 0) e.weakT -= dt;
       if (e.markT > 0) e.markT -= dt;
-      if (e.burnT > 0) { e.burnT -= dt; e.burnAcc = (e.burnAcc || 0) + dt; if (e.burnAcc >= 1) { e.burnAcc -= 1; hitEnemy(B, e, e.burnD, null, true); vfx(B, { k: 'hit', x: e.x, y: e.y - 14, col: '#ff9a4d', dur: .3 }); if (e.dead) return; } }
+      if (e.burnT > 0) { e.burnT -= dt; e.burnAcc = (e.burnAcc || 0) + dt; if (e.burnAcc >= 1) { e.burnAcc -= 1; if (e.x <= SEE_X) { hitEnemy(B, e, e.burnD, null, true); vfx(B, { k: 'hit', x: e.x, y: e.y - 14, col: '#ff9a4d', dur: .3 }); if (e.dead) return; } } }
       if (e.stunT > 0) { e.stunT -= dt; return; }
       if (d.summon) {
         e.summonT -= dt;
@@ -884,7 +918,7 @@
   function startRun(G) { G.wave = makeWave(G.day, G); }
 
   const api = {
-    W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
+    SEE_X, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,

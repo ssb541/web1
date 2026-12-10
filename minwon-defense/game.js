@@ -20,7 +20,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('seed')) M.setSeed(Number(params.get('seed')));
 
-  let G = null, B = null, sel = null, speed = 1, acc = 0, last = 0, tickerAt = 0, side = null, wasDaily = false;
+  let G = null, B = null, sel = null, speed = 1, acc = 0, last = 0, tickerAt = 0, lastQuip = '', side = null, wasDaily = false;
   const todayStr = () => { const d = new Date(); return String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
   // 저장소가 막힌 환경에서도 게임이 켜지도록 안전하게 감쌉니다
   const mem = {};
@@ -102,7 +102,7 @@
       </div>
       <p class="sub center">최고 기록 ${best() ? best() + '일차' : '없음'} · 클리어 ${wins()}회</p>
       <div class="row"><button class="btn go" id="mStart">▶ 첫 출근하기</button></div>
-      <div class="row"><button class="btn" id="mDaily">📅 오늘의 당직 (${todayStr()})</button><button class="btn" id="mDex">📖 도감</button><button class="btn" id="mHub">🏆 랭킹·레이드</button></div>`);
+      <div class="row"><button class="btn nw" id="mDaily">📅 오늘의 당직<small class="bsub">${todayStr()}</small></button><button class="btn" id="mDex">📖 도감</button><button class="btn" id="mHub">🏆 랭킹·레이드</button></div>`);
     $('mStart').onclick = () => { sfx('start'); startRun(); };
     $('mDaily').onclick = () => { sfx('start'); startRun({ daily: todayStr() }); };
     $('mDex').onclick = () => window.MWX && MWX.openCodex(showTitle);
@@ -176,7 +176,7 @@
         <div><label>초당 피해</label><span class="bar ds">${bar(dps, 12)}</span><b>${dps.toFixed(1)}</b></div>
         <div><label>사거리</label><span class="bar rg">${bar(d.range, 200)}</span><b>${d.range}</b></div>
       </div>
-      <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small>쿨타임 ${d.cd}초</small>` : '<small>상시</small>'}<p>${d.desc}</p></div>
+      <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small> · 쿨타임 ${d.cd}초</small>` : '<small> · 상시</small>'}<p>${d.desc}</p></div>
       ${join.length ? `<div class="rs-team"><label>🧩 합류하면</label>${join.join('')}</div>` : ''}
       ${has ? `<div class="rs-note up">⭐ 이미 있는 직원이에요 → 승진 ${stars(has.star)} → ${stars(has.star + 1)} (능력치 ×1.7)</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
     </div>`;
@@ -338,6 +338,7 @@
       <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}</div>
       <p class="sub center">두 직원이 사라지고 <b>고유 기술이 모두 합쳐진</b> 한 명이 나와요. 아래 카드는 <b>각각 따로</b> 확률로 뽑혀요.<br>성공한 카드 중 하나를 고르고, 전부 실패하면 <b>B급(등급 그대로)</b> 한 명만 남아요.</p>
       <div class="mcards">${cards}</div>
+      <p class="sub center msyn ${m.syn.lost.length ? 'warn' : 'ok'}">${m.syn.lost.length ? '⚠️ 합성하면 ' + m.syn.lost.join(', ') + '될 수 있어요' : '✅ 두 직원의 직군·속성 시너지는 그대로 이어져요'}</p>
       <div class="row"><button class="btn go" id="mgo">🎲 합성하기</button><button class="btn" id="mno">취소</button></div>`);
     $('mno').onclick = () => { closeModal(); refresh(); };
     $('mgo').onclick = () => {
@@ -474,8 +475,17 @@
     $('hDay').textContent = side ? (side.kind === 'raid' ? '🏛️ 연합 레이드' : '🤝 합동 근무') : G.dailySeed ? `📅 ${G.day}/${M.FINAL_DAY}일차` : G.endless ? `${G.day}일차 ♾️` : `${G.day}/${M.FINAL_DAY}일차`;
     $('hGold').textContent = G.gold;
     const rep = B && G.phase === 'battle' ? Math.max(0, B.rep) : G.rep;
-    $('repFill').style.width = Math.max(0, rep / G.maxRep * 100) + '%';
-    $('repText').textContent = `${Math.max(0, Math.round(rep))} / ${G.maxRep}`;
+    if (side) {   // 합동 근무·레이드: 평판 대신 모드에 맞는 표시
+      let pct = 100, txt = side.kind === 'raid' ? '⏱️ 제한시간 30초' : '🛡️ 보스 러시 진행 중';
+      if (B && G.phase === 'battle' && !B.over) {
+        if (B.mode === 'raid') { const left = Math.max(0, B.timeLimit - B.t); pct = left / B.timeLimit * 100; txt = `⏱️ 제한시간 ${Math.ceil(left)}초`; }
+        else txt = `🛡️ 보스 러시 · 남은 민원 ${B.enemies.filter(e => !e.dead).length + B.queue.length}건`;
+      }
+      $('repFill').style.width = pct + '%'; $('repText').textContent = txt;
+    } else {
+      $('repFill').style.width = Math.max(0, rep / G.maxRep * 100) + '%';
+      $('repText').textContent = `${Math.max(0, Math.round(rep))} / ${G.maxRep}`;
+    }
     $('relicRow').innerHTML = G.relics.map(k => `<span title="${RELICS[k].name}: ${RELICS[k].desc}">${RELICS[k].emoji}</span>`).join('');
 
     // 시너지
@@ -532,7 +542,7 @@
     $('bMore').disabled = !prep || G.gold < 3;
     const maxed = M.boardLimit(G) >= 9;
     $('bSlot').disabled = !prep || maxed || G.gold < M.slotCost(G);
-    $('bSlot').textContent = maxed ? '🪑 자리 최대' : `🪑 자리 +1 (${M.slotCost(G)}💰)`;
+    $('bSlot').textContent = maxed ? '🪑 자리 최대' : `🪑 자리+1 · ${M.slotCost(G)}💰`;
     $('bGo').disabled = !prep;
     updateSkills();
     $('bMute').textContent = muted ? '🔇' : '🔊';
@@ -727,6 +737,12 @@
         drawUnit(u, x, y - (dragging ? 10 : 4), ts, { seed: u.id, showStar: true });
       });
     }
+    if (VIEW.w > 700 && B && G && G.phase === 'battle') {   // PC 넓은 화면: 단지 경계(민원 대기 구역) 표시
+      const bx = M.SEE_X;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 2; ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.moveTo(bx, 120); ctx.lineTo(bx, 470); ctx.stroke(); ctx.setLineDash([]);
+      const gr = ctx.createLinearGradient(bx, 0, VIEW.w, 0); gr.addColorStop(0, 'rgba(20,16,40,.0)'); gr.addColorStop(1, 'rgba(20,16,40,.28)'); ctx.fillStyle = gr; ctx.fillRect(bx, 120, VIEW.w - bx, 350);
+      ctx.font = '700 13px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillText('단지 경계 · 민원 대기 구역 ▶', bx + 10, 138); ctx.restore();
+    }
     if (B && G && (G.phase === 'battle' || G.phase === 'result' || G.phase === 'over')) {
       const items = [];
       B.ghosts.forEach(g => items.push({ y: g.y - 1, f() {
@@ -778,7 +794,9 @@
   /* ---------------- 메인 루프 ---------------- */
   function pushTicker(q) {
     const now = performance.now();
-    if (now - tickerAt < 1200) return; tickerAt = now;
+    if (now - tickerAt < 1200) return;
+    if (q.text === lastQuip) return;   // 같은 대사 연속 출력 방지
+    lastQuip = q.text; tickerAt = now;
     const el = document.createElement('div');
     el.innerHTML = `${eImg(q.type, 'pe tk')}<span></span>`; el.lastChild.textContent = q.text;
     const t = $('ticker'); t.appendChild(el);
@@ -805,7 +823,7 @@
   }
 
   // 테스트/디버그용 훅
-  window.__mw = { get G() { return G; }, get B() { return B; }, M, startRun, startBattle, refresh, setSpeed(n) { speed = n; } };
+  window.__mw = { get G() { return G; }, get B() { return B; }, M, startRun, startBattle, refresh, showMerge, setSpeed(n) { speed = n; } };
 
   $('bMute').textContent = muted ? '🔇' : '🔊';
   showTitle();

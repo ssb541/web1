@@ -45,10 +45,11 @@
       db = { scores: [], raid: [] };
       FAKE.forEach((f, i) => {
         db.scores.push({ board: 'all', nick: f[0], day: f[1], kills: f[2], rep: f[3], deck: f[4], t: 1 + i });
-        db.raid.push({ raid_id: RAID_ID, nick: f[0], damage: f[5], deck: f[4], t: 1 + i });
+        db.raid.push({ raid_id: RAID_ID, nick: f[0], damage: f[5], deck: f[4], t: 1 + i, sample: true });   // 예시 데이터: 보스 HP에는 반영하지 않아요
       });
       ls.set('mw_mockdb', JSON.stringify(db));
     }
+    db.raid.forEach(r => { if (r.t < 1000) r.sample = true; });   // 예전에 저장된 예시 기록도 표시
     return db;
   }
   const saveMock = (db) => ls.set('mw_mockdb', JSON.stringify(db));
@@ -61,7 +62,7 @@
   }
   function totals(rows) {
     const m = {};
-    rows.forEach(r => { const o = m[r.nick] || (m[r.nick] = { nick: r.nick, total: 0, hits: 0, deck: r.deck }); o.total += r.damage; o.hits++; o.deck = r.deck; });
+    rows.forEach(r => { const o = m[r.nick] || (m[r.nick] = { nick: r.nick, total: 0, hits: 0, deck: r.deck, sample: !!r.sample }); if (!r.sample) o.sample = false; o.total += r.damage; o.hits++; o.deck = r.deck; });
     return Object.values(m).sort((a, b) => b.total - a.total);
   }
 
@@ -93,7 +94,7 @@
           return { total, hp: Math.max(0, RAID_HP - total), top: rows.map(r => ({ nick: r.nick, total: Number(r.total), hits: Number(r.hits), deck: r.deck })) };
         } catch (e) { api._fallback = true; }
       }
-      const rows = mockDb().raid.filter(r => r.raid_id === RAID_ID), all = totals(rows), total = all.reduce((a, r) => a + r.total, 0);
+      const rows = mockDb().raid.filter(r => r.raid_id === RAID_ID), all = totals(rows), total = all.reduce((a, r) => a + (r.sample ? 0 : r.total), 0);   // 보스 HP는 실제 도전 기록만 깎아요
       return { total, hp: Math.max(0, RAID_HP - total), top: all.slice(0, n) };
     },
   };
