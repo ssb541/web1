@@ -74,8 +74,8 @@
 
   /* ---------------- 모달 ---------------- */
   const modal = $('modal'), box = $('modalBox');
-  function openModal(html) { box.innerHTML = html; modal.hidden = false; box.scrollTop = 0; }
-  function closeModal() { modal.hidden = true; box.innerHTML = ''; }
+  function openModal(html, cls) { box.className = 'box' + (cls ? ' ' + cls : ''); box.innerHTML = html; modal.hidden = false; box.scrollTop = 0; }
+  function closeModal() { modal.hidden = true; box.innerHTML = ''; box.className = 'box'; }
   const stars = (n) => '★'.repeat(n);
   const tagHtml = (tags) => tags.map(t => `<span>${t}</span>`).join('');
   const RAR = ['', '일반', '숙련', '에이스'];
@@ -124,24 +124,75 @@
     else enterPrep();
   }
 
+  /* ---------------- 면접: 이력서 카드 ---------------- */
+  const BIO = {
+    guard: ['경비 18년차', '이 단지 문단속은 제가 책임집니다.'], cleaner: ['미화 12년차', '바닥은 제가 닦고, 민원은 제가 쓸어요.'],
+    fix: ['시설 9년차', '고장 난 건 뭐든 고쳐봅니다.'], rookie: ['신입 (경력 없음)', '열정 하나는 자신 있습니다!'],
+    accountant: ['경리 15년차', '1원 단위까지 맞춥니다.'], counselor: ['상담 7년차', '일단 말씀부터 들어드릴게요.'],
+    safety: ['방재 11년차', '불은 나기 전에 끕니다.'], elec: ['전기 20년차', '두꺼비집은 제 손바닥 안에 있죠.'],
+    manager: ['관리소장 25년차', '민원은 결재로 정리합니다.'], gardener: ['조경 14년차', '잡초와 민원은 뿌리째 뽑습니다.'],
+    plumber: ['배관 8년차', '새는 데는 제가 압니다.'], patrol: ['야간순찰 3년차', '밤길은 제 담당입니다.'],
+    welder: ['용접 16년차', '불꽃 튀는 일이라면 맡겨주세요.'], it: ['전산 6년차', '껐다 켜 보셨어요?'],
+    purifier: ['위생 10년차', '시원한 물 한 잔 드시고 하세요.'], broadcaster: ['방송 5년차', '주민 여러분께 알려드립니다~'],
+  };
+  const ROW = ['뒷줄', '중간', '앞줄'];
+  const tagIcons = (tags) => tags.map(t => `<span>${(SYNERGY[t] && SYNERGY[t].icon) || ''}${t}</span>`).join('');
+  // 이 직원이 팀에 들어오면 무엇이 달라지는지 (시너지 · 특별 조합)
+  function joinInfo(key) {
+    const board = M.boardUnits(G);
+    if (board.some(u => u.key === key)) return [];
+    const G2 = Object.assign({}, G, { roster: board.concat([{ id: -1, key, star: 1, grade: 0, pos: { x: 0, y: 0 } }]) });
+    const out = [], s0 = M.synergyInfo(G), s1 = M.synergyInfo(G2);
+    s1.forEach((s, i) => {
+      const o = s0[i]; if (s.n === o.n) return;
+      const nxt = s.th[Math.min(s.lv, s.th.length - 1)], ic = (SYNERGY[s.tag].icon || '');
+      out.push(s.lv > o.lv ? `<span class="up">✨ ${ic}${s.tag} 시너지 발동 (${s.n}/${nxt})</span>` : `<span>${ic}${s.tag} ${o.n}→${s.n}/${nxt}</span>`);
+    });
+    const c0 = M.comboInfo(G), c1 = M.comboInfo(G2);
+    c1.forEach((c, i) => {
+      const o = c0[i]; if (c.n === o.n) return;
+      out.push(c.on ? `<span class="up">★ ${c.name} 완성!</span>` : `<span class="cb">★ ${c.name} ${o.n}→${c.n}/${c.keys.length}</span>`);
+    });
+    return out.slice(0, 5);
+  }
+  function resumeHtml(k) {
+    const d = UNITS[k], has = G.roster.find(u => u.key === k && u.star < 3), ok = M.canHire(G, k);
+    const m = has ? Math.pow(1.7, has.star) : 1, bio = BIO[k] || ['', ''];
+    const hp = Math.round(d.hp * m), atk = d.atk * m, dps = atk / d.itv;
+    const bar = (v, max) => `<i style="width:${Math.max(6, Math.min(100, v / max * 100))}%"></i>`;
+    const join = joinInfo(k);
+    return `<div class="card resume ${ok ? '' : 'dis'}" role="button" data-k="${k}" ${ok ? '' : 'disabled'}>
+      <div class="rs-head"><span>입 사 지 원 서</span><i class="stamp">${has ? '재지원' : '지원'}</i></div>
+      <div class="rs-top">
+        <div class="photo">${pImg(k, 'pt big')}</div>
+        <div class="rs-id"><b class="nm">${d.name}</b><div class="tg">${tagIcons(d.tags)}</div>
+          <div class="meta">희망 직급 <b>${RAR[d.rar]}</b> · ${bio[0]}</div>
+          <div class="meta">추천 위치 <b>${ROW[d.pref]}</b>${d.pref === 2 ? ' (탱커)' : d.pref === 0 ? ' (원거리 지원)' : ''}</div></div>
+      </div>
+      <div class="rs-quote">“${bio[1]}”</div>
+      <div class="rs-stats">
+        <div><label>체력</label><span class="bar hp">${bar(hp, 150)}</span><b>${hp}</b></div>
+        <div><label>공격력</label><span class="bar at">${bar(atk, 16)}</span><b>${atk.toFixed(1)}</b></div>
+        <div><label>초당 피해</label><span class="bar ds">${bar(dps, 12)}</span><b>${dps.toFixed(1)}</b></div>
+        <div><label>사거리</label><span class="bar rg">${bar(d.range, 200)}</span><b>${d.range}</b></div>
+      </div>
+      <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small>쿨타임 ${d.cd}초</small>` : '<small>상시</small>'}<p>${d.desc}</p></div>
+      ${join.length ? `<div class="rs-team"><label>🧩 합류하면</label>${join.join('')}</div>` : ''}
+      ${has ? `<div class="rs-note up">⭐ 이미 있는 직원이에요 → 승진 ${stars(has.star)} → ${stars(has.star + 1)} (능력치 ×1.7)</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
+    </div>`;
+  }
   function showDraft(opts, rerolled) {
     const first = G.day === 1;
-    const html = opts.map((k, i) => {
-      const has = G.roster.find(u => u.key === k && u.star < 3);
-      const ok = M.canHire(G, k);
-      const note = has ? `<span class="st">⭐ 승진! (${stars(has.star)} → ${stars(has.star + 1)})</span>` :
-        (ok ? '' : '<span class="st">자리 부족 · 먼저 퇴사시키세요</span>');
-      return `<button class="card" data-k="${k}" ${ok ? '' : 'disabled'}>${unitCardHtml(k, note)}</button>`;
-    }).join('');
     openModal(`
       <h2>📑 ${G.day}일차 면접</h2>
-      <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}이력서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold}</p>
-      <div class="cards">${html}</div>
+      <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}지원서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold} · 팀 ${G.roster.length}/${M.rosterCap(G)}명</p>
+      <div class="resumes">${opts.map(resumeHtml).join('')}</div>
       <div class="row">
         <button class="btn" id="mReroll" ${G.gold < 2 ? 'disabled' : ''}>🔄 다시 보기 (2💰)</button>
         <button class="btn" id="mSkip">건너뛰고 +3💰</button>
-      </div>`);
-    box.querySelectorAll('.card').forEach(b => b.onclick = () => {
+      </div>`, 'wide');
+    box.querySelectorAll('.resume').forEach(b => b.onclick = () => {
+      if (b.hasAttribute('disabled')) { toast('자리가 부족해요'); return; }
       const k = b.dataset.k; const r = M.hire(G, k);
       if (!r.ok) { toast('자리가 부족해요'); return; }
       sfx('hire'); G.draftsLeft--;
