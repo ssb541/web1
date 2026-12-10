@@ -136,6 +136,7 @@
       relics: [],
       nextId: 1,
       snack: false,
+      extraSlots: 0,         // 골드로 산 추가 배치 자리
       phase: 'draft',
       draftsLeft: 3,         // 오늘 남은 채용 횟수 (첫날은 3명으로 시작)
       wave: null,
@@ -149,7 +150,21 @@
     G.relics.forEach(k => { const r = RELICS[k].mod; for (const p in r) m[p] += r[p]; });
     return m;
   }
-  function boardLimit(G) { return Math.min(9, 3 + Math.floor((G.day - 1) / 2) + relicMods(G).slots); }
+  function boardLimit(G) { return Math.min(9, 3 + Math.floor((G.day - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0)); }
+  const slotCost = (G) => 6 + 4 * (G.extraSlots || 0);
+  function nextFreeSlotDay(G) { // 날짜가 지나면서 자연스럽게 늘어나는 다음 날짜 (없으면 0)
+    for (let d = G.day + 1; d <= G.day + 12; d++) {
+      if (3 + Math.floor((d - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0) > boardLimit(G) && boardLimit(G) < 9) return d;
+    }
+    return 0;
+  }
+  function buySlot(G) {
+    if (boardLimit(G) >= 9) return { ok: false, why: 'max' };
+    const c = slotCost(G); if (G.gold < c) return { ok: false, why: 'gold' };
+    G.gold -= c; G.extraSlots = (G.extraSlots || 0) + 1;
+    const bench = benchUnits(G)[0]; if (bench && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, bench);
+    return { ok: true, cost: c };
+  }
   function benchMax(G) { return 5 + relicMods(G).bench; }
   function rosterCap(G) { return boardLimit(G) + benchMax(G); }
   function boardUnits(G) { return G.roster.filter(u => u.pos); }
@@ -307,7 +322,7 @@
     const B = {
       t: 0, day: G.day, over: null, rep: G.rep, goldLost: 0,
       units: [], enemies: [], queue: G.wave.map(s => Object.assign({}, s)),
-      fx: [], beams: [], puffs: [], nextE: 1, kills: 0, leaked: 0, mods,
+      fx: [], beams: [], puffs: [], proj: [], vfx: [], ghosts: [], lost: 0, nextE: 1, kills: 0, leaked: 0, mods,
       regenT: 5, log: [], quip: [],
     };
     boardUnits(G).forEach(ru => {
@@ -347,23 +362,52 @@
   function addFx(B, x, y, text, col) { B.fx.push({ x, y, text, col: col || '#fff', t: 0 }); }
   function beam(B, x1, y1, x2, y2, col) { B.beams.push({ x1, y1, x2, y2, col: col || '#ffe08a', t: 0 }); }
 
+  // ---------- 연출용 이펙트 (화면에 그릴 데이터만 만듭니다) ----------
+  const HITCOL = { guard: '#ffe27a', cleaner: '#bfe9ff', fix: '#ffd1a0', rookie: '#ffffff', accountant: '#ffe08a', counselor: '#ffb3e6', safety: '#cfeeff', elec: '#7ad7ff', manager: '#ff9aa2' };
+  // 기본 공격 방식: melee(근접 휘두르기) / bolt(번개) / proj(날아가는 물건, spd=초속 px)
+  const ATK = {
+    guard: { melee: 1 }, cleaner: { melee: 1 },
+    fix: { proj: 'wrench', spd: 640 }, rookie: { proj: 'paper', spd: 780 }, accountant: { proj: 'coin', spd: 660 },
+    counselor: { proj: 'heart', spd: 540 }, safety: { proj: 'water', spd: 820 }, elec: { bolt: 1 }, manager: { proj: 'doc', spd: 620 },
+  };
+  const vfx = (B, o) => { o.t = 0; B.vfx.push(o); };
+  function bolt(B, x1, y1, x2, y2, col) {
+    const pts = [[x1, y1]], n = 6, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    for (let i = 1; i < n; i++) pts.push([x1 + dx * i / n + (-dy / len) * (rnd() - .5) * 26, y1 + dy * i / n + (dx / len) * (rnd() - .5) * 26]);
+    pts.push([x2, y2]); vfx(B, { k: 'bolt', pts, col: col || '#7ad7ff', dur: .22 });
+  }
+  function shoot(B, src, tgt, kind, dmg, spd, side) {
+    const dist = Math.hypot(tgt.x - src.x, tgt.y - src.y);
+    B.proj.push({ k: kind, x1: src.x, y1: src.y - 12, x2: tgt.x, y2: tgt.y - 8, t: 0, dur: Math.max(0.12, dist / spd), src, tgt, dmg, side, spin: rnd() * 6 });
+  }
+
   function hitEnemy(B, e, dmg, src) {
     if (e.dead) return;
     e.hp -= dmg; e.flash = 0.1;
     addFx(B, e.x, e.y - 30, String(Math.round(dmg)), '#fff3b0');
+    vfx(B, { k: 'hit', x: e.x, y: e.y - 8, col: (src && HITCOL[src.key]) || '#fff', dur: .28, big: dmg > 30 });
     if (e.hp <= 0) killEnemy(B, e, src);
   }
   function killEnemy(B, e, src) {
     e.dead = true; B.kills++; B.puffs.push({ x: e.x, y: e.y, t: 0, big: !!ENEMIES[e.type].boss });
+    B.ghosts.push({ type: e.type, x: e.x, y: e.y, t: 0, dir: rnd() < .5 ? -1 : 1 });
     if (src) { src.kills++; if (src.key === 'rookie') src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
     const d = ENEMIES[e.type];
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
   }
-  function hurtUnit(B, u, dmg) {
+  function hurtUnit(B, u, dmg, from) {
     if (u.dead) return;
     if (u.shield > 0) { const a = Math.min(u.shield, dmg); u.shield -= a; dmg -= a; }
-    if (dmg > 0) { u.hp -= dmg; u.flash = 0.1; addFx(B, u.x, u.y - 36, '-' + Math.round(dmg), '#ff9a9a'); }
-    if (u.hp <= 0) { u.dead = true; addFx(B, u.x, u.y - 40, '퇴근…', '#cfd8ff'); }
+    if (dmg > 0) {
+      u.hp -= dmg; u.flash = 0.12; u.kick = from && from.x > u.x ? -1 : 1;
+      addFx(B, u.x, u.y - 36, '-' + Math.round(dmg), '#ff9a9a');
+      vfx(B, { k: 'hit', x: u.x, y: u.y - 8, col: '#ff8a8a', dur: .22 });
+    }
+    if (u.hp <= 0) {
+      u.dead = true; u.deadT = 0; B.lost++;
+      if (B.day >= 3) { B.rep -= 1; addFx(B, u.x, u.y - 40, '직원 쓰러짐! 평판 -1', '#ff8a8a'); }
+      else addFx(B, u.x, u.y - 40, '직원 쓰러짐!', '#ff8a8a');
+    }
   }
 
   const alive = (arr) => arr.filter(x => !x.dead);
@@ -375,41 +419,45 @@
     switch (u.key) {
       case 'guard': {
         if (!E.some(e => e.x < u.x + 330)) return false;
-        u.shield = u.maxHp * 0.4; u.shieldT = 5; addFx(B, u.x, u.y - 50, '🛡️', '#fff'); return true;
+        u.shield = u.maxHp * 0.4; u.shieldT = 5; u.cast = 0.4;
+        vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 20, r1: 62, col: '#8fd0ff', dur: .45, fill: true }); addFx(B, u.x, u.y - 56, '든든한 방패!', '#bfe3ff'); return true;
       }
       case 'cleaner': {
         const t = near(u.x, u.y, 100); if (!t.length) return false;
-        t.forEach(e => { hitEnemy(B, e, u.atk * 2.2, u); e.slow = 0.6; e.slowT = 2; });
-        addFx(B, u.x + 40, u.y - 50, '🫧', '#fff'); return true;
+        u.cast = 0.4; t.forEach(e => { hitEnemy(B, e, u.atk * 2.2, u); e.slow = 0.6; e.slowT = 2; });
+        vfx(B, { k: 'cloud', x: u.x, y: u.y + 8, r: 100, col: '#e8f8ff', dur: .6 }); addFx(B, u.x, u.y - 56, '대걸레 회오리!', '#e8f8ff'); return true;
       }
       case 'fix': {
         const hurt = A.filter(a => a.hp < a.maxHp * 0.85).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (!hurt) return false;
-        const h = 30 * m; hurt.hp = Math.min(hurt.maxHp, hurt.hp + h);
-        addFx(B, hurt.x, hurt.y - 45, '+' + Math.round(h), '#9dffb0'); beam(B, u.x, u.y, hurt.x, hurt.y, '#9dffb0'); return true;
+        u.cast = 0.4; const h = 30 * m; hurt.hp = Math.min(hurt.maxHp, hurt.hp + h);
+        addFx(B, hurt.x, hurt.y - 45, '+' + Math.round(h), '#9dffb0'); vfx(B, { k: 'heal', x: hurt.x, y: hurt.y, dur: .9 }); vfx(B, { k: 'ring', x: hurt.x, y: hurt.y, r0: 10, r1: 46, col: '#9dffb0', dur: .5 }); return true;
       }
       case 'elec': {
         const t = near(u.x, u.y, u.range).sort((a, b) => a.x - b.x).slice(0, 3); if (!t.length) return false;
-        t.forEach(e => { beam(B, u.x, u.y, e.x, e.y, '#7ad7ff'); hitEnemy(B, e, u.atk * 2.0, u); }); return true;
+        u.cast = 0.4; vfx(B, { k: 'ring', x: u.x, y: u.y - 10, r0: 8, r1: 40, col: '#7ad7ff', dur: .3 });
+        t.forEach(e => { bolt(B, u.x, u.y - 14, e.x, e.y - 8, '#9be7ff'); vfx(B, { k: 'ring', x: e.x, y: e.y, r0: 6, r1: 34, col: '#9be7ff', dur: .3 }); hitEnemy(B, e, u.atk * 2.0, u); }); return true;
       }
       case 'safety': {
         const f = near(u.x, u.y, u.range + 120).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
-        near(f.x, f.y, 140).forEach(e => { e.slow = 0.5; e.slowT = 3; hitEnemy(B, e, u.atk * 0.6, u); });
-        beam(B, u.x, u.y, f.x, f.y, '#ffffff'); addFx(B, f.x, f.y - 50, '💨', '#fff'); return true;
+        u.cast = 0.4; near(f.x, f.y, 140).forEach(e => { e.slow = 0.5; e.slowT = 3; hitEnemy(B, e, u.atk * 0.6, u); });
+        vfx(B, { k: 'cloud', x: f.x, y: f.y, r: 140, col: '#ffffff', dur: .9 }); addFx(B, f.x, f.y - 56, '소화기 분사!', '#fff'); return true;
       }
       case 'accountant': {
         if (!E.length) return false;
-        A.forEach(a => { a.buffT = 4; }); addFx(B, u.x, u.y - 50, '💰 속도↑', '#ffe08a'); return true;
+        u.cast = 0.4; A.forEach(a => { a.buffT = 4; vfx(B, { k: 'coins', x: a.x, y: a.y, dur: .9 }); }); addFx(B, u.x, u.y - 56, '예산 집행! 속도↑', '#ffe08a'); return true;
       }
       case 'manager': {
         const front = E.filter(e => e.x < 700); if (front.length < 2) return false;
-        const d = 1.5 + 0.3 * (u.star - 1);
-        E.forEach(e => { e.stunT = Math.max(e.stunT, d); }); addFx(B, u.x, u.y - 55, '✋ 잠깐!', '#fff'); return true;
+        u.cast = 0.4; const d = 1.5 + 0.3 * (u.star - 1);
+        E.forEach(e => { e.stunT = Math.max(e.stunT, d); vfx(B, { k: 'stamp', x: e.x, y: e.y - 20, dur: .5 }); });
+        vfx(B, { k: 'ring', x: u.x, y: u.y, r0: 20, r1: 90, col: '#ff9aa2', dur: .5 }); addFx(B, u.x, u.y - 60, '소장 결재!', '#ffb3ba'); return true;
       }
       case 'counselor': {
         const f = near(u.x, u.y, u.range + 60).sort((a, b) => a.x - b.x)[0]; if (!f) return false;
-        near(f.x, f.y, 150).forEach(e => { e.weakT = 4; }); beam(B, u.x, u.y, f.x, f.y, '#ffb3e6');
-        addFx(B, f.x, f.y - 50, '💗', '#fff'); return true;
+        u.cast = 0.4; near(f.x, f.y, 150).forEach(e => { e.weakT = 4; });
+        vfx(B, { k: 'ring', x: f.x, y: f.y, r0: 12, r1: 120, col: '#ffb3e6', dur: .7, fill: true }); vfx(B, { k: 'hearts', x: f.x, y: f.y, dur: .9 });
+        addFx(B, f.x, f.y - 56, '경청과 공감', '#ffd6f0'); return true;
       }
     }
     return false;
@@ -452,20 +500,25 @@
       if (tg) walk(tg.x, tg.y, Math.max(14, u.range * 0.8));
       else walk(u.hx, u.hy, 4);
       u.x = Math.max(DOORX + 24, Math.min(CHASE_X, u.x)); u.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, u.y));
+      u.cast = Math.max(0, (u.cast || 0) - dt);
       if (u.t <= 0) {
         let at = null, ad = 1e9;
         E.forEach(e => { if (e.dead) return; const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd <= u.range + 6 && dd < ad) { ad = dd; at = e; } });
         if (at) {
-          u.t = u.itv; u.anim = 0.2; if (at.x !== u.x) u.face = at.x > u.x ? 1 : -1;
-          if (u.range > 70) beam(B, u.x, u.y - 6, at.x, at.y, '#ffe9a8');
-          hitEnemy(B, at, u.atk, u);
-          if (u.key === 'elec') {
+          u.t = u.itv; u.anim = 0.24; if (at.x !== u.x) u.face = at.x > u.x ? 1 : -1;
+          const a = ATK[u.key];
+          if (a.melee) {
+            vfx(B, { k: 'slash', x: (u.x + at.x) / 2 + u.face * 6, y: (u.y + at.y) / 2 - 8, face: u.face, col: HITCOL[u.key], dur: .24 });
+            hitEnemy(B, at, u.atk, u);
+          } else if (a.bolt) {
+            bolt(B, u.x + u.face * 14, u.y - 14, at.x, at.y - 8, '#7ad7ff'); hitEnemy(B, at, u.atk, u);
             const t2 = E.find(e => !e.dead && e !== at && Math.hypot(e.x - at.x, e.y - at.y) < 130);
-            if (t2) { beam(B, at.x, at.y, t2.x, t2.y, '#7ad7ff'); hitEnemy(B, t2, u.atk * 0.6, u); }
-          }
+            if (t2) { bolt(B, at.x, at.y - 8, t2.x, t2.y - 8, '#7ad7ff'); hitEnemy(B, t2, u.atk * 0.6, u); }
+          } else shoot(B, u, at, a.proj, u.atk, a.spd, 'u');
         } else u.t = 0;
       }
     });
+    B.units.forEach(u => { if (u.dead) u.deadT = (u.deadT || 0) + dt; });
 
     // 민원: 가까운 직원을 발견하면 쫓아가 공격하고, 아니면 관리사무소(왼쪽)로 걸어갑니다
     const U = alive(B.units);
@@ -481,19 +534,27 @@
         if (e.summonT <= 0) { e.summonT = d.summonT; const s2 = spawnEnemy(B, d.summon, ri(0, 2), e.x - 10); s2.y = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + ri(-40, 40))); }
       }
       e.t -= dt;
+      // 직원이 살아있는 한 민원은 항상 가장 가까운 직원을 쫓아가 공격합니다 (무시하고 지나가지 않음)
       let tu = null, bd = 1e9;
       U.forEach(u => { if (u.dead) return; const dd = Math.hypot(u.x - e.x, u.y - e.y); if (dd < bd) { bd = dd; tu = u; } });
-      const atkR = e.range || e.reach, aggro = e.range ? e.range + 40 : 150;
+      const atkR = e.range || e.reach;
       e.moving = false;
       if (tu && bd <= atkR) {
-        if (e.t <= 0) { e.t = e.itv; e.anim = 0.22; hurtUnit(B, tu, e.atk * (e.weakT > 0 ? 0.6 : 1)); if (e.range) beam(B, e.x, e.y, tu.x, tu.y, '#ff9a9a'); }
+        if (e.t <= 0) {
+          e.t = e.itv; e.anim = 0.26; const dmg = e.atk * (e.weakT > 0 ? 0.6 : 1);
+          if (e.range) shoot(B, e, tu, 'wave', dmg, 420, 'e');
+          else {
+            hurtUnit(B, tu, dmg, e);
+            if (d.boss) { vfx(B, { k: 'ring', x: tu.x, y: tu.y + 10, r0: 10, r1: 70, col: '#ff8a8a', dur: .35 }); }
+          }
+        }
       } else {
         const v = e.spd * e.slow * dt * (e.x > SEE_X + 120 ? 3.2 : 1);   // 화면 밖에서는 서둘러 입장
-        if (tu && bd <= aggro) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = Math.min(v, dd - atkR + 2); e.x += dx / dd * st; e.y += dy / dd * st; }
-        else e.x -= v;
+        if (tu) { const dx = tu.x - e.x, dy = tu.y - e.y, dd = Math.hypot(dx, dy) || 1, st = Math.min(v, Math.max(0, dd - atkR + 2)); e.x += dx / dd * st; e.y += dy / dd * st; }
+        else e.x -= v;   // 직원이 모두 쓰러졌을 때만 관리사무소로 향함
         e.moving = true;
         e.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, e.y));
-        if (e.x <= DOORX) {
+        if (!tu && e.x <= DOORX) {
           e.dead = true; B.leaked++;
           B.rep -= d.leak; addFx(B, DOORX + 20, e.y - 20, '평판 -' + d.leak, '#ff6b6b');
           if (d.steal) { B.goldLost += d.steal; addFx(B, DOORX + 20, e.y - 44, '-' + d.steal + '💰', '#ffd36b'); }
@@ -514,6 +575,16 @@
     B.fx.forEach(f => { f.t += dt; f.y -= 18 * dt; }); B.fx = B.fx.filter(f => f.t < 0.9);
     B.beams.forEach(b => b.t += dt); B.beams = B.beams.filter(b => b.t < 0.12);
     B.puffs.forEach(p => p.t += dt); B.puffs = B.puffs.filter(p => p.t < 0.45);
+    B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
+    B.ghosts.forEach(g => g.t += dt); B.ghosts = B.ghosts.filter(g => g.t < 0.45);
+    // 날아가는 물건: 도착하면 피해
+    B.proj.forEach(p => {
+      p.t += dt; if (p.t < p.dur) return; p.done = true;
+      if (p.side === 'e') { if (!p.tgt.dead) hurtUnit(B, p.tgt, p.dmg, p.src); return; }
+      let tg = p.tgt; if (tg.dead) { tg = null; let bd = 100; B.enemies.forEach(e => { if (e.dead) return; const dd = Math.hypot(e.x - p.x2, e.y - p.y2); if (dd < bd) { bd = dd; tg = e; } }); }
+      if (tg) hitEnemy(B, tg, p.dmg, p.src);
+    });
+    B.proj = B.proj.filter(p => !p.done);
 
     if (B.rep <= 0) B.over = 'lose';
     else if (!B.queue.length && !B.enemies.length) B.over = 'win';
@@ -543,7 +614,7 @@
 
   const api = {
     W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
-    setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit,
+    setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
     recomputeMaxRep, nextDay, startRun,

@@ -286,6 +286,12 @@
     if (G.snack) { G.snack = false; G.gold += 4; } else if (G.gold >= 4) { G.gold -= 4; G.snack = true; } else { toast('골드가 부족해요'); return; }
     sfx('click'); refresh();
   };
+  $('bSlot').onclick = () => {
+    if (G.phase !== 'prep') return;
+    const r = M.buySlot(G);
+    if (!r.ok) { toast(r.why === 'max' ? '배치 인원이 최대(9명)예요' : `골드가 부족해요 (${M.slotCost(G)}💰 필요)`); return; }
+    sfx('hire'); toast(`배치 +1! 이제 ${M.boardLimit(G)}명까지 세울 수 있어요`); refresh();
+  };
   $('bMore').onclick = () => {
     if (G.phase !== 'prep') return;
     if (G.gold < 3) { toast('골드가 부족해요'); return; }
@@ -300,7 +306,7 @@
       <b>2. 배치</b> 직원을 <b>끌어서</b> 배치 구역 안 원하는 곳에 세워요. 근무가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 쫓아가 잡고, 끝나면 제자리로 돌아와요. 길목을 넓게 막아야 민원이 관리사무소로 못 들어가요. 귀찮으면 <b>🧩 자동 배치</b>!<br>
       <b>3. 시너지</b> 서로 다른 직원이 같은 직군(현장·사무·베테랑·신입)을 모을수록 모두가 강해져요. 위쪽 칩에서 확인하세요.<br>
       <b>4. 근무 시작</b> 전투는 자동이에요. 민원이 왼쪽 <b>관리사무소</b>에 닿으면 평판이 깎이고, 0이 되면 끝나요.<br>
-      <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%)을 쓸 수 있어요.<br>
+      <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%), <b>🪑 자리 +1</b>(배치 인원 늘리기)을 할 수 있어요. 배치 인원은 이틀마다 자동으로도 1명씩 늘고, 비품 '책상 한 줄 추가'로도 늘어요(최대 9명).<br>
       <b>📱 팁</b> 폰을 <b>가로로</b> 돌리면 판이 더 크게 보여요.<br>
       <b>6. 목표</b> ${M.FINAL_DAY}일간 버티고 4일마다 나오는 <b>보스</b>를 막으세요. 마지막은 입주자대표회의!</div>
       <div class="row"><button class="btn go" id="mHelpOk">알겠어요</button></div>`);
@@ -335,7 +341,8 @@
 
     // 대기석
     const bench = M.benchUnits(G);
-    $('benchCount').textContent = `· 배치 ${M.boardUnits(G).length}/${M.boardLimit(G)} · 대기 ${bench.length}/${M.benchMax(G)}`;
+    const nd = M.nextFreeSlotDay(G);
+    $('benchCount').textContent = `· 배치 ${M.boardUnits(G).length}/${M.boardLimit(G)}${nd ? ` (${nd}일차에 +1)` : ''} · 대기 ${bench.length}/${M.benchMax(G)}`;
     let bh = bench.map(unitCard).join('');
     for (let i = bench.length; i < M.benchMax(G); i++) bh += '<div class="slot">빈자리</div>';
     $('bench').innerHTML = bh;
@@ -370,8 +377,100 @@
     $('bSnack').disabled = !prep; $('bSnack').classList.toggle('on', !!G.snack);
     $('bSnack').textContent = G.snack ? '🍱 간식 준비됨 (취소)' : '🍱 간식 (4💰)';
     $('bMore').disabled = !prep || G.gold < 3;
+    const maxed = M.boardLimit(G) >= 9;
+    $('bSlot').disabled = !prep || maxed || G.gold < M.slotCost(G);
+    $('bSlot').textContent = maxed ? '🪑 자리 최대' : `🪑 자리 +1 (${M.slotCost(G)}💰)`;
     $('bGo').disabled = !prep;
     $('bMute').textContent = muted ? '🔇' : '🔊';
+  }
+
+
+  /* ---------------- 이펙트 ---------------- */
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function heartPath(c, r) {
+    c.beginPath(); c.moveTo(0, r * .9); c.bezierCurveTo(-r * 1.6, -r * .2, -r * .7, -r * 1.3, 0, -r * .45);
+    c.bezierCurveTo(r * .7, -r * 1.3, r * 1.6, -r * .2, 0, r * .9); c.closePath();
+  }
+  function drawVfx(v) {
+    const k = v.t / v.dur; ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    switch (v.k) {
+      case 'hit': {
+        const r = (v.big ? 30 : 20) * (0.45 + k * 0.9);
+        ctx.globalAlpha = (1 - k) * .55; ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(v.x, v.y, r * .55, 0, 6.3); ctx.fill();
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = v.col; ctx.lineWidth = 3.5;
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .3; ctx.beginPath(); ctx.moveTo(v.x + Math.cos(a) * r * .55, v.y + Math.sin(a) * r * .55); ctx.lineTo(v.x + Math.cos(a) * r, v.y + Math.sin(a) * r); ctx.stroke(); }
+        break;
+      }
+      case 'slash': {
+        ctx.translate(v.x, v.y); ctx.scale(v.face || 1, 1);
+        ctx.globalAlpha = 1 - k * k; ctx.strokeStyle = v.col; ctx.lineWidth = 11 * (1 - k) + 2;
+        ctx.beginPath(); ctx.arc(-14, 0, 38, -1.05 + k * .5, 1.05 + k * .5); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5 * (1 - k) + 1; ctx.beginPath(); ctx.arc(-14, 0, 38, -1 + k * .5, 1 + k * .5); ctx.stroke();
+        break;
+      }
+      case 'ring': {
+        const r = lerp(v.r0, v.r1, 1 - (1 - k) * (1 - k));
+        if (v.fill) { ctx.globalAlpha = (1 - k) * .25; ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 6.3); ctx.fill(); }
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = v.col; ctx.lineWidth = 5 * (1 - k) + 1.5; ctx.beginPath(); ctx.arc(v.x, v.y, r, 0, 6.3); ctx.stroke();
+        break;
+      }
+      case 'bolt': {
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = v.col; ctx.lineWidth = 7; ctx.beginPath(); v.pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); break;
+      }
+      case 'heal': {
+        ctx.globalAlpha = 1 - k * k; ctx.strokeStyle = '#7dffa8'; ctx.lineWidth = 4;
+        for (let i = 0; i < 4; i++) { const x = v.x + (i - 1.5) * 16, y = v.y - 10 - k * 42 - (i % 2) * 10; ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.moveTo(x, y - 5); ctx.lineTo(x, y + 5); ctx.stroke(); }
+        break;
+      }
+      case 'coins': {
+        ctx.globalAlpha = 1 - k * k;
+        for (let i = 0; i < 4; i++) { const a = i * 1.6 + k * 2, x = v.x + Math.cos(a) * 26, y = v.y - 8 - k * 30 + Math.sin(a) * 8; ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fill(); ctx.stroke(); }
+        break;
+      }
+      case 'hearts': {
+        ctx.globalAlpha = 1 - k * k;
+        for (let i = 0; i < 5; i++) { ctx.save(); ctx.translate(v.x + (i - 2) * 22, v.y - 6 - k * 46 - (i % 2) * 12); ctx.fillStyle = '#ff7fc0'; ctx.strokeStyle = '#7a2a5a'; ctx.lineWidth = 2; heartPath(ctx, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        break;
+      }
+      case 'stamp': {
+        const f = k < .35 ? 1.9 - 0.9 * (k / .35) : 1; ctx.translate(v.x, v.y); ctx.rotate(-.25); ctx.scale(f, f);
+        ctx.globalAlpha = k < .8 ? 1 : (1 - k) / .2; ctx.strokeStyle = '#d6303a'; ctx.fillStyle = 'rgba(255,240,240,.85)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, 0, 19, 0, 6.3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d6303a'; ctx.font = 'bold 15px "Apple SD Gothic Neo","Malgun Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('결재', 0, 1);
+        break;
+      }
+      case 'cloud': {
+        for (let i = 0; i < 10; i++) {
+          const a = i * 2.4, rr = v.r * (0.25 + 0.75 * k) * (0.35 + (i % 4) * 0.2);
+          ctx.globalAlpha = (1 - k) * .8; ctx.fillStyle = v.col; ctx.strokeStyle = 'rgba(40,40,70,.35)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(v.x + Math.cos(a) * rr, v.y + Math.sin(a) * rr * .6, 14 + (i % 3) * 5, 0, 6.3); ctx.fill(); ctx.stroke();
+        }
+        break;
+      }
+    }
+    ctx.restore();
+  }
+  function drawProj(p) {
+    const k = Math.min(1, p.t / p.dur), arc = { wrench: 28, paper: 16, coin: 22, heart: 10, doc: 14 }[p.k] || 0;
+    const x = lerp(p.x1, p.x2, k), y = lerp(p.y1, p.y2, k) - Math.sin(k * Math.PI) * arc;
+    ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    switch (p.k) {
+      case 'wrench': ctx.rotate(p.t * 24 + p.spin); ART.R(ctx, -2.5, -11, 5, 23, 2, '#b9c2cf', 2); ART.C(ctx, 0, -12, 6, '#b9c2cf', 2); break;
+      case 'paper': ctx.rotate(p.t * 11 + p.spin); ART.R(ctx, -7, -9, 14, 18, 1.5, '#fff', 2); ctx.strokeStyle = '#8aa'; ctx.lineWidth = 1.2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-4, -4 + i * 5); ctx.lineTo(4, -4 + i * 5); ctx.stroke(); } break;
+      case 'coin': ctx.scale(Math.max(.25, Math.abs(Math.cos(p.t * 14 + p.spin))), 1); ART.C(ctx, 0, 0, 8, '#ffd23f', 2.2); ctx.strokeStyle = '#a67a00'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, 0, 4.2, 0, 6.3); ctx.stroke(); break;
+      case 'heart': { const sc = 1 + Math.sin(p.t * 20) * .12; ctx.scale(sc, sc); ctx.fillStyle = '#ff7fc0'; ctx.strokeStyle = '#7a2a5a'; ctx.lineWidth = 2.4; heartPath(ctx, 9); ctx.fill(); ctx.stroke(); break; }
+      case 'water': {
+        ctx.rotate(Math.atan2(p.y2 - p.y1, p.x2 - p.x1)); ctx.globalAlpha = .55; ctx.fillStyle = '#bfeaff'; ctx.beginPath(); ctx.ellipse(-16, 0, 20, 4, 0, 0, 6.3); ctx.fill();
+        ctx.globalAlpha = 1; ctx.fillStyle = '#7fd4ff'; ctx.strokeStyle = '#2b4a7a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 0, 11, 5.5, 0, 0, 6.3); ctx.fill(); ctx.stroke(); break;
+      }
+      case 'doc': ctx.rotate(p.t * 7 + p.spin); ART.R(ctx, -8, -10, 16, 20, 2, '#fff', 2); ART.C(ctx, 2, 3, 4.5, '#ff9aa2', 1.6); break;
+      case 'wave': {
+        for (let i = 0; i < 3; i++) { ctx.globalAlpha = 1 - i * .3; ctx.strokeStyle = '#ff9a9a'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(i * 7 - 8, 0, 8 + i * 5, Math.PI * .65, Math.PI * 1.35); ctx.stroke(); }
+        break;
+      }
+    }
+    ctx.restore();
   }
 
   /* ---------------- 그리기 ---------------- */
@@ -421,32 +520,38 @@
     }
     if (B && G && (G.phase === 'battle' || G.phase === 'result' || G.phase === 'over')) {
       const items = [];
+      B.ghosts.forEach(g => items.push({ y: g.y - 1, f() {
+        const k = g.t / .45; ctx.save(); ctx.translate(g.x, g.y - k * 34); ctx.rotate(k * 4.5 * g.dir); ctx.globalAlpha = 1 - k;
+        ART.enemy(ctx, g.type, 0, 0, ENEMIES[g.type].size * 1.15 * (1 - .35 * k), t, { moving: false }); ctx.restore();
+      } }));
       B.units.forEach(u => items.push({ y: u.y, f() {
-        const lunge = (u.anim > 0 ? Math.sin(u.anim / 0.2 * Math.PI) * 9 : 0) * u.face;
-        if (u.dead) { drawUnit(u, u.x, u.y - 4, ts, { dead: true, seed: u.bob, flip: u.face < 0 }); return; }
-        drawUnit(u, u.x, u.y - 4, ts, { lunge, seed: u.bob, flip: u.face < 0, walk: u.moving });
+        const k = u.anim > 0 ? 1 - u.anim / 0.24 : 0;
+        const swingAmt = k <= 0 ? 0 : (k < .25 ? lerp(0, .9, k / .25) : k < .6 ? lerp(.9, -1.5, (k - .25) / .35) : lerp(-1.5, 0, (k - .6) / .4));
+        const casting = u.cast > 0;
+        const lunge = (u.anim > 0 ? Math.sin(k * Math.PI) * 9 : 0) * u.face + (u.flash > 0 ? (u.kick || 0) * 4 : 0);
+        const st = { lunge, seed: u.bob, flip: u.face < 0, walk: u.moving, swing: casting ? -2.5 : swingAmt, cheer: casting ? 1 : 0, shout: u.anim > 0 || casting, lean: u.anim > 0 ? Math.sin(k * Math.PI) : 0 };
+        if (u.dead) { drawUnit(u, u.x, u.y - 4, ts, { dead: true, deadT: u.deadT, seed: u.bob, flip: u.face < 0 }); return; }
+        drawUnit(u, u.x, u.y - 4, ts, st);
         if (u.flash > 0) { ctx.globalAlpha = .35; ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(u.x, u.y, 34, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; }
         hpBar(u.x, u.y + 46, 56, u.hp / u.maxHp, '#58d68d');
         if (u.shield > 0) { ctx.strokeStyle = 'rgba(140,210,255,.95)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(u.x, u.y, 42, 0, 6.3); ctx.stroke(); }
         if (u.buffT > 0) label('⚡', u.x + 26, u.y - 28, 16);
       } }));
       B.enemies.forEach(e => items.push({ y: e.y, f() {
-        const d = ENEMIES[e.type], lunge = e.anim > 0 ? -Math.sin(e.anim / 0.22 * Math.PI) * 10 : 0;
-        ART.enemy(ctx, e.type, e.x, e.y, d.size * (d.boss ? 1.25 : 1.15), t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0 });
+        const d = ENEMIES[e.type], k = e.anim > 0 ? 1 - e.anim / 0.26 : 0, lunge = e.anim > 0 ? -Math.sin(k * Math.PI) * 12 : 0;
+        ART.enemy(ctx, e.type, e.x, e.y, d.size * (d.boss ? 1.25 : 1.15), t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0, squash: e.anim > 0 ? Math.sin(k * Math.PI) : 0 });
         if (e.stunT > 0) label('💫', e.x, e.y - d.size * .85, 18);
         else if (e.slowT > 0) label('🐌', e.x + d.size * .6, e.y - d.size * .5, 15);
         if (e.weakT > 0) label('💗', e.x - d.size * .6, e.y - d.size * .5, 14);
         hpBar(e.x, e.y - d.size * (d.boss ? 1.05 : .8), d.boss ? 84 : 40, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
       } }));
       items.sort((a, b) => a.y - b.y).forEach(i => i.f());
+      B.vfx.forEach(drawVfx);
+      B.proj.forEach(drawProj);
       B.puffs.forEach(p => {
         const k = p.t / .45; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff';
         for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, r = (p.big ? 40 : 22) * k; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, (p.big ? 9 : 5) * (1 - k * .5), 0, 6.3); ctx.fill(); }
         ctx.globalAlpha = 1;
-      });
-      B.beams.forEach(b => {
-        ctx.strokeStyle = b.col; ctx.lineWidth = 4; ctx.globalAlpha = 1 - b.t / .12; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); ctx.globalAlpha = 1;
       });
       B.fx.forEach(f => { ctx.globalAlpha = Math.max(0, 1 - f.t / .9); label(f.text, f.x, f.y, 16, f.col); ctx.globalAlpha = 1; });
     }

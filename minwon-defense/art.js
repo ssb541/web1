@@ -171,7 +171,8 @@
     const walk = st.walk ? Math.sin(t * 12) : 0, hop = st.walk ? -Math.abs(walk) * 4 : 0;
     c.save();
     c.translate(x + (st.lunge || 0), y + idle * 0.5 + hop); c.scale(st.flip ? -s : s, s);
-    if (st.dead) c.globalAlpha = 0.4;
+    if (st.dead) { const f = Math.min(1, (st.deadT || 0) / 0.35); c.translate(0, 4 + f * 16); c.rotate(f * 1.45); c.globalAlpha = 0.55; }
+    else if (st.lean) c.rotate(st.lean * 0.12);
     const cx = 0, cy = 0, hy = -21 + idle * 0.4;
     E(c, 0, 38, 21, 6, 'rgba(0,0,0,.28)', 0);
     // 다리 + 신발
@@ -181,12 +182,17 @@
     if (o.hairBack) o.hairBack(c, 0, hy);
     // 몸
     R(c, -16, -3, 32, 28, 10, o.shirt, 3);
+    R(c, -15, 13, 30, 11, 8, 'rgba(0,0,0,.11)', 0); line(c, -11, 1, -11, 9, 2.2, 'rgba(255,255,255,.3)');
     // 팔 (뒤)
+    c.save(); c.translate(-19, 4); c.rotate((st.cheer || 0) * 2.5); c.translate(19, -4);
     R(c, -23, 2, 8, 19, 4, o.shirt, 2.5); C(c, -19, 23, 4.2, o.glove || o.skin, 2);
+    c.restore();
     if (o.body) o.body(c, cx, cy);
     // 팔 (앞) + 들고 있는 물건
+    c.save(); c.translate(19, 4); c.rotate(st.swing || 0); c.translate(-19, -4);
     if (o.hold) o.hold(c, 20, 18, t);
     R(c, 15, 2, 8, 19, 4, o.shirt, 2.5); C(c, 19, 23, 4.2, o.glove || o.skin, 2);
+    c.restore();
     // 머리
     C(c, -17, hy + 2, 3.6, o.skin, 2); C(c, 17, hy + 2, 3.6, o.skin, 2);
     C(c, 0, hy, 17, o.skin, 3);
@@ -194,7 +200,9 @@
     if (blink) { line(c, -9, hy + 1, -4, hy + 1, 2); line(c, 4, hy + 1, 9, hy + 1, 2); }
     else { E(c, -6.5, hy + 1, 2.3, 3.2, OUT, 0); E(c, 6.5, hy + 1, 2.3, 3.2, OUT, 0); C(c, -5.8, hy - 0.4, 0.9, '#fff', 0); C(c, 7.2, hy - 0.4, 0.9, '#fff', 0); }
     E(c, -11.5, hy + 7, 3.4, 2.2, 'rgba(255,120,120,.55)', 0); E(c, 11.5, hy + 7, 3.4, 2.2, 'rgba(255,120,120,.55)', 0);
-    c.beginPath(); c.arc(0, hy + 6, st.shout ? 0.1 : 3.2, 0.15 * PI, 0.85 * PI); stroke(c, 1.8);
+    if (st.shout) E(c, 0, hy + 8, 3.2, 3.8, '#5a1f2a', 1.6);
+    else { c.beginPath(); c.arc(0, hy + 6, 3.2, 0.15 * PI, 0.85 * PI); stroke(c, 1.8); }
+    E(c, -6, hy - 10, 6, 3.2, 'rgba(255,255,255,.28)', 0);
     if (o.top) o.top(c, 0, hy);
     c.restore();
   }
@@ -298,7 +306,7 @@
     const f = ENEMY_ART[type]; if (!f) return;
     const sc = size / 50, bounce = Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (st.moving === false ? 0 : 3);
     c.save();
-    c.translate(x + (st.lunge || 0), y - bounce); c.scale(sc, sc);
+    c.translate(x + (st.lunge || 0), y - bounce); c.scale(sc * (1 + (st.squash || 0) * 0.16), sc * (1 - (st.squash || 0) * 0.12));
     if (type !== 'boss3' && type !== 'boss1' && type !== 'boss2') E(c, 0, 34, 22, 5, 'rgba(0,0,0,.25)', 0);
     f(c, t + (st.seed || 0));
     if (st.flash) { c.globalAlpha = 0.5; C(c, 0, 0, 34, '#fff', 0); }
