@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#20283a">
+  <meta name="description" content="관리사무소 직원을 뽑아 배치하고 쏟아지는 민원을 막아내는 팀 꾸리기 게임, 민원 방어대">
+  <title>민원 방어대 - 관리사무소 24시</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="chip day" id="hDay">1일차</div>
+      <div class="chip gold" title="골드">💰 <b id="hGold">0</b></div>
+      <div class="rep" title="평판: 0이 되면 게임 종료">
+        <span>❤️ 평판</span>
+        <div class="bar"><i id="repFill"></i><b id="repText"></b></div>
+      </div>
+      <div id="relicRow" class="relics"></div>
+      <div class="ctrl">
+        <button id="bSpeed" class="mini" title="전투 속도">x1</button>
+        <button id="bMute" class="mini" title="소리">🔊</button>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="cv" width="960" height="540"></canvas>
+      <div id="ticker" aria-live="polite"></div>
+    </main>
+
+    <section id="panel">
+      <div id="syn" class="syn"></div>
+      <div class="row2">
+        <div id="benchBox" class="benchBox">
+          <div class="cap">대기석 <small id="benchCount"></small></div>
+          <div id="bench" class="bench"></div>
+        </div>
+        <div id="info" class="info"></div>
+      </div>
+      <div id="forecast" class="forecast"></div>
+      <div id="actions" class="actions">
+        <button id="bAuto" class="btn">🧩 자동 배치</button>
+        <button id="bSnack" class="btn">🍱 간식 (4💰)</button>
+        <button id="bMore" class="btn">📑 추가 면접 (3💰)</button>
+        <button id="bGo" class="btn go">▶ 근무 시작</button>
+      </div>
+    </section>
+
+    <div id="modal" hidden>
+      <div class="box" id="modalBox"></div>
+    </div>
+    <div id="toast" hidden></div>
+  </div>
+  <script src="core.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
