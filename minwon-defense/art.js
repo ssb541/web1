@@ -26,6 +26,120 @@
   const lerp = (a, b, k) => a + (b - a) * k;
 
   /* =====================================================================
+   *  픽셀 도트 스프라이트 (직원 16종 · 민원 13종)
+   *  assets/staff/{key}.png · assets/enemies/{key}.png
+   *  원본 기준선: 일반 128 캔버스의 발바닥 y=124, 보스 176 캔버스의 y=172
+   *  → 알파 경계를 직접 재서 발바닥에 정확히 맞춘다.
+   * ===================================================================== */
+  const SPR_K = 76 / 118;   // 원본 캐릭터 118px → 게임 76px (모든 스프라이트 공통 배율)
+  const SPR_IDS = {
+    staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
+    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid'],
+  };
+  const SPR = { staff: {}, enemies: {} };
+  const SPR_META = new WeakMap();
+  const SPR_FLASH = new WeakMap();
+  const SPR_STATE = { started: false, done: false, left: 0, waiters: [] };
+
+  function measureSprite(img) {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(img, 0, 0);
+      const d = c.getImageData(0, 0, cv.width, cv.height).data;
+      let top = cv.height, bottom = -1, left = cv.width, right = -1;
+      for (let y = 0; y < cv.height; y++) {
+        const row = y * cv.width;
+        for (let x = 0; x < cv.width; x++) {
+          if (d[(row + x) * 4 + 3] > 8) {
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+            if (x < left) left = x;
+            if (x > right) right = x;
+          }
+        }
+      }
+      if (bottom < 0) return { top: 0, bottom: img.naturalHeight, left: 0, right: img.naturalWidth };
+      return { top: top, bottom: bottom + 1, left: left, right: right + 1 };
+    } catch (e) {
+      return { top: 0, bottom: Math.round(img.naturalHeight * 0.97), left: 0, right: img.naturalWidth };
+    }
+  }
+
+  function loadSprites(cb) {
+    if (SPR_STATE.done) { if (cb) cb(); return; }
+    if (cb) SPR_STATE.waiters.push(cb);
+    if (SPR_STATE.started) return;
+    SPR_STATE.started = true;
+    const jobs = [];
+    SPR_IDS.staff.forEach(k => jobs.push(['staff', k, 'assets/staff/' + k + '.png']));
+    SPR_IDS.enemies.forEach(k => jobs.push(['enemies', k, 'assets/enemies/' + k + '.png']));
+    SPR_STATE.left = jobs.length;
+    const fin = () => {
+      if (--SPR_STATE.left > 0) return;
+      SPR_STATE.done = true;
+      const q = SPR_STATE.waiters; SPR_STATE.waiters = [];
+      q.forEach(f => { try { f(); } catch (e) { /* 무시 */ } });
+    };
+    jobs.forEach(j => {
+      const img = new Image();
+      img.onload = () => { SPR_META.set(img, measureSprite(img)); SPR[j[0]][j[1]] = img; fin(); };
+      img.onerror = () => { fin(); };
+      img.src = j[2];
+    });
+  }
+
+  function spr(grp, key) {
+    const img = SPR[grp] && SPR[grp][key];
+    return img && img.complete && img.naturalWidth ? img : null;
+  }
+
+  // footY = 발바닥 y(로컬 좌표), k = 추가 배율(보통 1)
+  function drawSpr(c, img, footY, k) {
+    const m = SPR_META.get(img) || { bottom: img.naturalHeight };
+    const s = (k || 1) * SPR_K, w = img.naturalWidth * s, h = img.naturalHeight * s;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(img, -w / 2, footY - m.bottom * s, w, h);
+  }
+
+  function sprSilhouette(img) {
+    let cv = SPR_FLASH.get(img);
+    if (cv) return cv;
+    cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const c = cv.getContext('2d');
+    c.imageSmoothingEnabled = false; c.drawImage(img, 0, 0);
+    c.globalCompositeOperation = 'source-in'; c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+    SPR_FLASH.set(img, cv);
+    return cv;
+  }
+
+  // 피격 하얀 플래시 — 스프라이트 실루엣 전체를 밝힌다
+  function drawSprFlash(c, img, footY, k) {
+    const m = SPR_META.get(img) || { bottom: img.naturalHeight };
+    const s = (k || 1) * SPR_K, w = img.naturalWidth * s, h = img.naturalHeight * s;
+    c.save(); c.globalAlpha = 0.85; c.imageSmoothingEnabled = false;
+    c.drawImage(sprSilhouette(img), -w / 2, footY - m.bottom * s, w, h);
+    c.restore();
+  }
+
+  // 초상화용: 스프라이트를 주어진 상자에 꽉 차게(잘리지 않게) 그린 캔버스
+  function portraitCanvas(kind, key, w, h) {
+    const grp = kind === 'p' ? 'staff' : 'enemies';
+    const img = spr(grp, key);
+    const m = img && SPR_META.get(img);
+    if (!img || !m) return null;
+    const cvs = document.createElement('canvas'); cvs.width = w; cvs.height = h;
+    const c = cvs.getContext('2d'); c.imageSmoothingEnabled = false;
+    const padX = Math.round(w * 0.05), padT = Math.round(h * 0.05), padB = Math.round(h * 0.045);
+    const bw = Math.max(1, m.right - m.left), bh = Math.max(1, m.bottom - m.top);
+    const k = Math.min((w - padX * 2) / bw, (h - padT - padB) / bh);
+    const dx = w / 2 - ((m.left + m.right) / 2) * k;
+    const dy = h - padB - m.bottom * k;
+    c.drawImage(img, dx, dy, img.naturalWidth * k, img.naturalHeight * k);
+    return cvs;
+  }
+
+  /* =====================================================================
    *  직원 (원점 = 몸 중심, 발바닥은 y+38)
    * ===================================================================== */
   const PEOPLE = {
@@ -248,6 +362,9 @@
     else c.rotate((st.lean || 0) * 0.12 + (st.walk ? 0.05 : Math.sin(t * 2.6 + (st.seed || 0)) * 0.012));
     const cx = 0, cy = 0, hy = -21 + idle * 0.4 + (st.walk ? Math.sin(t * 24) * 0.9 : 0);
     E(c, 0, 38, 21 + hop * 0.7, 6 + hop * 0.15, 'rgba(0,0,0,.28)', 0);
+    // 픽셀 도트 PNG 가 있으면 그걸 그리고, 없으면 아래 절차적 드로잉으로 대체
+    const simg = spr('staff', key);
+    if (simg) { drawSpr(c, simg, 39); c.restore(); return; }
     // 다리 + 신발
     const lg = walk * 4;
     R(c, -11 - lg * 0.6, 22, 9, 15 - Math.max(0, lg), 3, o.pants, 2.5); R(c, 2 + lg * 0.6, 22, 9, 15 + Math.min(0, lg), 3, o.pants, 2.5);
@@ -507,14 +624,27 @@
 
   function enemy(c, type, x, y, size, t, st) {
     st = st || {};
-    if (type === 'raid') type = 'boss3';
-    const f = ENEMY_ART[type]; if (!f) return;
-    const sc = size / 50, own = type !== 'boss1' && type !== 'boss2', bounce = own ? 0 : Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (st.moving === false ? 0 : 3);
+    const key = type;                                  // 'raid' 는 raid.png 사용
+    const art = type === 'raid' ? 'boss3' : type;      // 스프라이트가 없을 때 쓸 절차적 그림
+    const f = ENEMY_ART[art]; if (!f) return;
+    const boss = type === 'boss1' || type === 'boss2' || type === 'boss3' || type === 'raid';
+    const sc = size / 50;
+    const moving = st.moving !== false;
+    const bounce = moving ? Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (boss ? 2.2 : 2.8) : 0;
+    const sway = moving ? Math.sin(t * 6 + (st.seed || 0)) * 0.012 : 0;
     c.save();
-    c.translate(x + (st.lunge || 0), y - bounce); c.scale(sc * (1 + (st.squash || 0) * 0.16), sc * (1 - (st.squash || 0) * 0.12));
-    if (type !== 'boss3' && type !== 'boss1' && type !== 'boss2') E(c, 0, 38, 21, 5, 'rgba(0,0,0,.25)', 0);
-    f(c, t + (st.seed || 0), { moving: st.moving, atk: st.squash || 0 });
-    if (st.flash) { c.globalAlpha = 0.5; C(c, 0, 0, 34, '#fff', 0); }
+    c.translate(x + (st.lunge || 0), y - bounce);
+    c.rotate(sway);
+    c.scale(sc * (1 + (st.squash || 0) * 0.16), sc * (1 - (st.squash || 0) * 0.12));
+    const img = spr('enemies', key);
+    if (!boss) E(c, 0, 38, 21, 5, 'rgba(0,0,0,.25)', 0);
+    if (img) {
+      drawSpr(c, img, boss ? 41 : 38);
+      if (st.flash) drawSprFlash(c, img, boss ? 41 : 38);
+    } else {
+      f(c, t + (st.seed || 0), { moving: st.moving, atk: st.squash || 0 });
+      if (st.flash) { c.globalAlpha = 0.5; C(c, 0, 0, 34, '#fff', 0); }
+    }
     c.restore();
   }
 
@@ -599,5 +729,9 @@
   const H50 = { noise: 85, parcel: 86, parking: 83, leak: 84, drip: 84, call: 85, drunk: 98, rider: 85, smoker: 85, boss1: 100, boss2: 92, boss3: 92, raid: 92 };
   const PERSON_H = 91, REL = { drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };
   function enemySize(type) { return 50 * PERSON_H * (REL[type] || 1) / (H50[type] || 85); }   // enemy(size) 인자값
-  root.ART = { person, enemy, enemySize, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E };
+  root.ART = {
+    person, enemy, enemySize, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
+    loadSprites, portraitCanvas,
+    spritesReady: () => SPR_STATE.done,
+  };
 })(window);
