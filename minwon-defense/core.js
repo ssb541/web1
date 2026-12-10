@@ -7,7 +7,8 @@
 
   const W = 960, H = 540;
   const LANES = [170, 290, 410];      // 레인(행) y 좌표
-  const COLX = [120, 215, 310];       // 열 x 좌표 (0=뒷줄 ... 2=앞줄)
+  const COLX = [150, 265, 380];       // 열 x 좌표 (0=뒷줄 ... 2=앞줄)
+  const CELLW = 106, CELLH = 116;     // 배치 칸 크기
   const DOORX = 60;                   // 관리사무소 입구
   const FINAL_DAY = 12;
 
@@ -184,7 +185,8 @@
       if (r === 2) return G.day >= 2 ? 6 : 0;
       return G.day >= 4 ? 4 : (G.day >= 3 ? 1.5 : 0);
     };
-    const keys = Object.keys(UNITS).filter(k => w(k) > 0);
+    // 첫날은 이미 뽑은 직원이 또 나오지 않게 해서 서로 다른 세 명으로 시작하게 합니다
+    const keys = Object.keys(UNITS).filter(k => w(k) > 0 && !(G.day === 1 && G.roster.some(u => u.key === k)));
     const res = [];
     while (res.length < n && keys.length) {
       const tot = keys.reduce((a, k) => a + w(k), 0);
@@ -287,7 +289,7 @@
     const B = {
       t: 0, day: G.day, over: null, rep: G.rep, goldLost: 0,
       units: [], enemies: [], queue: G.wave.map(s => Object.assign({}, s)),
-      fx: [], beams: [], nextE: 1, kills: 0, leaked: 0, mods,
+      fx: [], beams: [], puffs: [], nextE: 1, kills: 0, leaked: 0, mods,
       regenT: 5, log: [], quip: [],
     };
     boardUnits(G).forEach(ru => {
@@ -301,7 +303,7 @@
         itv: d.itv, range: d.range * (1 + mods.range),
         spdMul: 1 + mods.spd, t: rnd() * 0.4,
         cdMax: d.cd ? Math.max(1.5, d.cd * (1 - mods.cd)) : 0, cd: 0,
-        shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, dead: false, bob: rnd() * 6,
+        shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
       };
       u.cd = u.cdMax * 0.5;
       B.units.push(u);
@@ -317,7 +319,7 @@
       id: B.nextE++, type, row, x: x == null ? W + 30 : x, y: LANES[row] + ri(-12, 12),
       hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16), atk: d.atk * sc.atk, itv: d.itv,
       t: rnd() * d.itv, reach: d.reach, range: d.range || 0, slow: 1, slowT: 0, stunT: B.stunAll || 0,
-      weakT: 0, summonT: d.summonT || 0, flash: 0, dead: false, bob: rnd() * 6,
+      weakT: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
     B.enemies.push(e);
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
@@ -334,7 +336,7 @@
     if (e.hp <= 0) killEnemy(B, e, src);
   }
   function killEnemy(B, e, src) {
-    e.dead = true; B.kills++;
+    e.dead = true; B.kills++; B.puffs.push({ x: e.x, y: e.y, t: 0, big: !!ENEMIES[e.type].boss });
     if (src) { src.kills++; if (src.key === 'rookie') src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
     const d = ENEMIES[e.type];
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
@@ -398,6 +400,8 @@
   function stepBattle(B, dt) {
     if (B.over) return;
     B.t += dt;
+    // 필드에 민원이 하나도 없으면 다음 접수 직전까지 시간을 건너뜁니다 (지루한 대기 제거)
+    if (B.queue.length && !B.enemies.some(e => !e.dead) && B.queue[0].t > B.t + 0.4) B.t = B.queue[0].t - 0.3;
     // 민원 접수
     while (B.queue.length && B.queue[0].t <= B.t) { const s = B.queue.shift(); spawnEnemy(B, s.type, s.row); }
     B.stunAll = 0;
@@ -407,7 +411,7 @@
     const E = alive(B.enemies);
     // 직원
     alive(B.units).forEach(u => {
-      u.flash = Math.max(0, u.flash - dt);
+      u.flash = Math.max(0, u.flash - dt); u.anim = Math.max(0, u.anim - dt);
       if (u.shieldT > 0) { u.shieldT -= dt; if (u.shieldT <= 0) u.shield = 0; }
       if (u.buffT > 0) u.buffT -= dt;
       const sp = u.spdMul * (u.buffT > 0 ? 1.25 : 1);
@@ -417,7 +421,7 @@
         let tg = null, bx = 1e9;
         E.forEach(e => { if (!e.dead && e.x < bx && Math.hypot(e.x - u.x, e.y - u.y) <= u.range + 6) { tg = e; bx = e.x; } });
         if (tg) {
-          u.t = u.itv;
+          u.t = u.itv; u.anim = 0.2;
           if (u.range > 70) beam(B, u.x, u.y - 6, tg.x, tg.y, '#ffe9a8');
           hitEnemy(B, tg, u.atk, u);
           if (u.key === 'elec') {
@@ -433,7 +437,7 @@
     E.forEach(e => {
       if (e.dead) return;
       const d = ENEMIES[e.type];
-      e.flash = Math.max(0, e.flash - dt);
+      e.flash = Math.max(0, e.flash - dt); e.anim = Math.max(0, e.anim - dt);
       if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 1; }
       if (e.weakT > 0) e.weakT -= dt;
       if (e.stunT > 0) { e.stunT -= dt; return; }
@@ -447,7 +451,7 @@
         if (e.range ? dist <= e.range : dist <= e.reach) target = blocker;
       }
       if (target) {
-        if (e.t <= 0) { e.t = e.itv; hurtUnit(B, target, e.atk * (e.weakT > 0 ? 0.6 : 1)); if (e.range) beam(B, e.x, e.y, target.x, target.y, '#ff9a9a'); }
+        if (e.t <= 0) { e.t = e.itv; e.anim = 0.22; hurtUnit(B, target, e.atk * (e.weakT > 0 ? 0.6 : 1)); if (e.range) beam(B, e.x, e.y, target.x, target.y, '#ff9a9a'); }
       } else {
         e.x -= e.spd * e.slow * dt;
         if (e.x <= DOORX) {
@@ -461,6 +465,7 @@
 
     B.fx.forEach(f => { f.t += dt; f.y -= 18 * dt; }); B.fx = B.fx.filter(f => f.t < 0.9);
     B.beams.forEach(b => b.t += dt); B.beams = B.beams.filter(b => b.t < 0.12);
+    B.puffs.forEach(p => p.t += dt); B.puffs = B.puffs.filter(p => p.t < 0.45);
 
     if (B.rep <= 0) B.over = 'lose';
     else if (!B.queue.length && !B.enemies.length) B.over = 'win';
@@ -489,7 +494,7 @@
   function startRun(G) { G.wave = makeWave(G.day); }
 
   const api = {
-    W, H, LANES, COLX, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
+    W, H, LANES, COLX, DOORX, CELLW, CELLH, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitAt,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     moveUnit, benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,

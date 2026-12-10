@@ -21,11 +21,13 @@
       </div>
       <div id="relicRow" class="relics"></div>
       <div class="ctrl">
+        <button id="bHelp" class="mini" title="게임 방법">❓</button>
         <button id="bSpeed" class="mini" title="전투 속도">x1</button>
         <button id="bMute" class="mini" title="소리">🔊</button>
       </div>
     </header>
 
+    <div id="main">
     <main id="stage">
       <canvas id="cv" width="960" height="540"></canvas>
       <div id="ticker" aria-live="polite"></div>
@@ -48,6 +50,7 @@
         <button id="bGo" class="btn go">▶ 근무 시작</button>
       </div>
     </section>
+    </div>
 
     <div id="modal" hidden>
       <div class="box" id="modalBox"></div>
@@ -55,6 +58,7 @@
     <div id="toast" hidden></div>
   </div>
   <script src="core.js"></script>
+  <script src="art.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
