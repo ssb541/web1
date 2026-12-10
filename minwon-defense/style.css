@@ -129,3 +129,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 #combos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 #combos .cb{border-color:#7a6a3a}
 #combos .cb.on{border-color:var(--gold);color:var(--gold)}
+
+@media (max-width:599px){
+  .syn{gap:4px}.syn .s{padding:2px 7px;font-size:11px;border-radius:8px}
+  .syn .s .fx{display:none}
+  #combos{margin-top:4px}
+}

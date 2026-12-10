@@ -377,12 +377,12 @@
     $('syn').innerHTML = M.synergyInfo(G).map(s => {
       const nxt = s.th[Math.min(s.lv, s.th.length - 1)];
       const txt = s.lv > 0 ? s.text[s.lv - 1] : s.text[0];
-      return `<div class="s ${s.lv ? 'on' : ''}" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxt}${s.lv > 0 ? ' · ' + txt : ''}</div>`;
+      return `<div class="s ${s.lv ? 'on' : ''}" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxt}${s.lv > 0 ? '<span class="fx"> · ' + txt + '</span>' : ''}</div>`;
     }).join('');
 
     // 특별 조합: 하나라도 갖춘 조합만 보여줘요
     $('combos').innerHTML = M.comboInfo(G).filter(c => c.n > 0).sort((a, b) => b.on - a.on || b.n - a.n).map(c =>
-      `<div class="s cb ${c.on ? 'on' : ''}" data-cb="${c.id}"><b>${c.on ? '★ ' : ''}${c.name}</b> ${c.n}/${c.keys.length}${c.on ? ' · ' + c.text : ''}</div>`).join('');
+      `<div class="s cb ${c.on ? 'on' : ''}" data-cb="${c.id}"><b>${c.on ? '★ ' : ''}${c.name}</b> ${c.n}/${c.keys.length}${c.on ? '<span class="fx"> · ' + c.text + '</span>' : ''}</div>`).join('');
 
     // 대기석
     const bench = M.benchUnits(G);
