@@ -10,7 +10,7 @@
   const ZONE = { x0: 90, x1: 440, y0: 130, y1: 450 };   // 직원을 세울 수 있는 배치 구역(자유 배치)
   const DOORX = 60;                   // 관리사무소 입구
   const FINAL_DAY = 12;
-  const SEE_X = 520;      // 이 오른쪽(화면 밖)에 있는 민원은 직원이 노리지도, 공격·스킬로 맞히지도 못합니다
+  const SEE_X = 460;      // 민원이 이 선(화면 중앙)까지 들어오기 전에는 직원도 민원도 공격·스킬을 쓰지 않고, 들어오는 순간 일제히 교전합니다
   const CHASE_X = 470;    // 직원이 달려 나갈 수 있는 가장 오른쪽 위치
 
   /* ---------- 난수 (테스트용 시드 지원) ---------- */
@@ -199,7 +199,13 @@
     boss3:   { name: '입주자대표회의', emoji: '🏛️', hp: 4500, spd: 17, atk: 28, itv: 1.2, reach: 56, cost: 0, size: 78, leak: 5, boss: true, summon: 'parking', summonT: 6 },
   };
   ENEMIES.raid = { name: '전 단지 합동 감사단', emoji: '📋', hp: 1e7, spd: 55, atk: 38, itv: 1.2, reach: 60, cost: 0, size: 90, leak: 0, boss: true, summon: 'noise', summonT: 4 };
-  const BOSS_ORDER = ['boss1', 'boss2', 'boss3'];
+  // 3일차 첫 보스: 목줄 안 한 개 아줌마 (풀린 강아지를 계속 내보냄). 이기면 목줄을 채우고 사과하며 퇴장
+  ENEMIES.bossdog = { name: '목줄 안 한 개 아줌마', emoji: '🐕', hp: 250, spd: 24, atk: 8, itv: 1.3, reach: 48, cost: 0, size: 60, leak: 2, boss: true, summon: 'dog', summonT: 4.5, tame: true };
+  ENEMIES.dog = { name: '풀린 강아지', emoji: '🐶', hp: 16, spd: 125, atk: 5, itv: 0.8, reach: 34, cost: 0, size: 28, leak: 1 };
+  const BOSS_ORDER = ['bossdog', 'boss1', 'boss2', 'boss3'];   // 3·6·9·12일차 (이후 무한 모드에서도 반복)
+  // 굴복한 민원인이 퇴장하며 하는 말
+  const SURRENDER = ['"죄송합니다…"', '"다음엔 조심할게요"', '"바로 치울게요"', '"제가 너무했네요…"', '"주민분들께 사과드립니다"'];
+  const SURRENDER_BOSS = { bossdog: '"아 죄송합니다…"', boss1: '"…제가 너무 흥분했네요"', boss2: '"방송 끄겠습니다…"', boss3: '"안건 철회합니다…"', raid: '"감사를 마칩니다…"' };
 
   const QUIPS = {
     noise: ['"윗집에서 새벽에 러닝머신을 돌려요!"', '"쿵쿵 소리 때문에 잠을 못 자요!"', '"애들 뛰는 소리 좀 어떻게 해주세요!"'],
@@ -215,6 +221,7 @@
     boss3: ['"관리 방식에 대해 긴급 안건 상정합니다!"'],
     raid: ['"전 단지 합동 감사를 시작합니다!"', '"서류 전부 제출하세요!"'],
   };
+  QUIPS.bossdog = ['"우리 애는 안 물어요~! 순해요!"'];
 
   /* ---------- 게임 상태 ---------- */
   function newGame() {
@@ -461,7 +468,7 @@
     if (day >= 4) types.push('call');
     if (day >= 5) types.push('drunk');
     if (day >= 6) types.push('smoker');
-    const isBoss = day % 4 === 0;
+    const isBoss = day % 3 === 0;
     const ed = day > FINAL_DAY ? FINAL_DAY + (day - FINAL_DAY) * 0.55 : day;   // 무한 모드 물량 폭증을 완만하게
     let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1);
     const list = [];
@@ -474,7 +481,7 @@
     }
     const span = 18 + day * 1.5;
     const sp = list.map(type => ({ t: 1.5 + rnd() * span, type, row: ri(0, 2) }));
-    if (isBoss) sp.push({ t: 3, type: BOSS_ORDER[(day / 4 - 1) % 3], row: 1 });
+    if (isBoss) sp.push({ t: 3, type: BOSS_ORDER[(day / 3 - 1) % 4], row: 1 });
     sp.sort((a, b) => a.t - b.t);
     return sp;
   }
@@ -548,7 +555,10 @@
     gardener: { melee: 1 }, plumber: { proj: 'wrench', spd: 640 }, patrol: { melee: 1 }, welder: { melee: 1 },
     it: { proj: 'doc', spd: 700 }, purifier: { proj: 'water', spd: 760 }, broadcaster: { proj: 'paper', spd: 700 },
   };
-  const vfx = (B, o) => { o.t = 0; B.vfx.push(o); };
+  const vfx = (B, o) => { o.t = 0; B.vfx.push(o); if (B.vfx.length > 70) B.vfx.shift(); };   // 모바일 성능을 위해 동시 이펙트 수 제한
+  const ELCOL = { '불': '#ff8a3d', '물': '#5ec8ff', '전기': '#ffe45e', '땅': '#c49a5a' };   // 속성 컬러
+  const elCol = (key) => { const t = UNITS[key].tags.find(x => ELCOL[x]); return t ? ELCOL[t] : '#ffe27a'; };
+  const SK_SHAKE = { manager: .5, plumber: .35, welder: .3, gardener: .3, safety: .25, it: .3, elec: .3, broadcaster: .3, patrol: .15 };
   function bolt(B, x1, y1, x2, y2, col) {
     const pts = [[x1, y1]], n = 6, dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
     for (let i = 1; i < n; i++) pts.push([x1 + dx * i / n + (-dy / len) * (rnd() - .5) * 26, y1 + dy * i / n + (dx / len) * (rnd() - .5) * 26]);
@@ -586,7 +596,7 @@
       B.fx.push({ x: e.x, y: e.y - 44, text: '치명타! ' + Math.round(dmg), col: '#ffb347', size: 20, t: 0 });
       if (rnd() < 0.35) bubble(B, src, '급소 명중!', '#ffe08a');
     }
-    e.hp -= dmg; e.flash = 0.1;
+    e.hp -= dmg; e.flash = 0.1; if (ENEMIES[e.type].boss && dmg >= 18) B.shake = Math.max(B.shake, 0.14);
     addFx(B, e.x, e.y - 30, String(Math.round(dmg)), '#fff3b0');
     vfx(B, { k: 'hit', x: e.x, y: e.y - 8, col: (src && HITCOL[src.key]) || '#fff', dur: .28, big: dmg > 30 });
     vfx(B, { k: 'spark', x: e.x, y: e.y - 10, col: (src && HITCOL[src.key]) || '#ffe9a8', s: (e.id * 131 + Math.floor(B.t * 30) * 17) % 997, dur: .42 });
@@ -601,11 +611,20 @@
     if (e.hp <= 0) killEnemy(B, e, src);
   }
   function killEnemy(B, e, src) {
-    e.dead = true; B.kills++; B.puffs.push({ x: e.x, y: e.y, t: 0, big: !!ENEMIES[e.type].boss });
-    B.ghosts.push({ type: e.type, x: e.x, y: e.y, t: 0, dir: rnd() < .5 ? -1 : 1 });
+    e.dead = true; B.kills++;
+    const d0 = ENEMIES[e.type];
+    // 쓰러져 사라지는 대신 '굴복·갱생' 상태로 사과하고 오른쪽 출구로 걸어 나갑니다 (이미 제압돼 공격·평판 감점 없음)
+    const exits = B.ghosts.filter(g => g.exit).length;
+    if (exits < 26) {
+      const showMsg = d0.boss || (rnd() < 0.5 && B.ghosts.filter(g => g.exit && g.msg && g.t < 1.6).length < 4);
+      B.ghosts.push({ exit: true, type: e.type, x: e.x, y: e.y, t: 0, vx: d0.boss ? 52 : 62 + rnd() * 22, tamed: !!d0.tame, msg: showMsg ? (SURRENDER_BOSS[e.type] || pick(SURRENDER)) : '', bob: rnd() * 6 });
+    }
+    B.vfx.push({ k: 'spark', x: e.x, y: e.y - 10, col: '#ffe9a8', s: (e.id * 131) % 997, dur: .42, t: 0 });
+    if (d0.boss) B.shake = Math.max(B.shake, 0.6);
     if (src) { src.kills++; if (hasSk(src, 'rookie')) src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
-    const d = ENEMIES[e.type];
+    const d = d0;
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
+    if (d.tame) B.enemies.forEach(o => { if (!o.dead && o.type === d.summon) killEnemy(B, o, null); });   // 개들도 얌전해져 보호자와 함께 퇴장
   }
   function hurtUnit(B, u, dmg, from) {
     if (u.dead) return;
@@ -735,7 +754,7 @@
       if (u.coffeeT > 0) u.coffeeT -= dt;
       const sp = u.spdMul * (u.buffT > 0 ? 1.25 : 1) * (u.coffeeT > 0 ? 1.3 : 1);
       u.t -= dt * sp;
-      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) { k.cd = k.cdMax; say(B, u, k.k); B.shake = Math.max(B.shake, 0.12); } else if (k.cd <= 0) k.cd = 0.4; });
+      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) { k.cd = k.cdMax; say(B, u, k.k); B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15); vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 }); } else if (k.cd <= 0) k.cd = 0.4; });
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
       E.forEach(e => {
@@ -800,7 +819,7 @@
           if (e.range) shoot(B, e, tu, 'wave', dmg, 420, 'e');
           else {
             hurtUnit(B, tu, dmg, e);
-            if (d.boss) { vfx(B, { k: 'ring', x: tu.x, y: tu.y + 10, r0: 10, r1: 70, col: '#ff8a8a', dur: .35 }); }
+            if (d.boss) { vfx(B, { k: 'ring', x: tu.x, y: tu.y + 10, r0: 10, r1: 70, col: '#ff8a8a', dur: .35 }); B.shake = Math.max(B.shake, 0.3); }
           }
         }
       } else {
@@ -832,7 +851,8 @@
     B.beams.forEach(b => b.t += dt); B.beams = B.beams.filter(b => b.t < 0.12);
     B.puffs.forEach(p => p.t += dt); B.puffs = B.puffs.filter(p => p.t < 0.45);
     B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
-    B.ghosts.forEach(g => g.t += dt); B.ghosts = B.ghosts.filter(g => g.t < 0.45);
+    B.ghosts.forEach(g => { g.t += dt; if (g.exit) g.x += g.vx * dt * (g.t < 0.5 ? g.t / 0.5 : 1); });
+    B.ghosts = B.ghosts.filter(g => g.exit ? (g.x < W + 80 && g.t < 12) : g.t < 0.45);
     // 날아가는 물건: 도착하면 피해
     B.proj.forEach(p => {
       p.t += dt; if (p.t < p.dur) return; p.done = true;
@@ -918,7 +938,7 @@
   function startRun(G) { G.wave = makeWave(G.day, G); }
 
   const api = {
-    SEE_X, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
+    SEE_X, elCol, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
