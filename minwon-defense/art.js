@@ -34,7 +34,7 @@
   const SPR_K = 76 / 118;   // 원본 캐릭터 118px → 게임 76px (모든 스프라이트 공통 배율)
   const SPR_IDS = {
     staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
-    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog'],   // boss_dog* 는 파일이 없으면 절차적 그림으로 대체
+    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog'],   // boss_dog*·dog 도 파일이 없으면 절차적 그림으로 대체
   };
   const SPR = { staff: {}, enemies: {} };
   const SPR_META = new WeakMap();
@@ -120,6 +120,17 @@
     c.save(); c.globalAlpha = 0.85; c.imageSmoothingEnabled = false;
     c.drawImage(sprSilhouette(img), -w / 2, footY - m.bottom * s, w, h);
     c.restore();
+  }
+
+  // 스프라이트가 화면에서 실제로 차지하는 높이(불투명 영역) — 말풍선·이펙트 위치를 잡을 때 씁니다
+  function sprH(grp, key) {
+    const img = spr(grp, key); if (!img) return 0;
+    const m = SPR_META.get(img) || { top: 0, bottom: img.naturalHeight };
+    return (m.bottom - m.top) * SPR_K;
+  }
+  function enemyH(type, tamed) {
+    const key = type === 'bossdog' ? (tamed ? 'boss_dog_tamed' : 'boss_dog') : type;   // raid 는 raid.png
+    return sprH('enemies', key) || (H50[type] || 85) * 0.8;
   }
 
   // 초상화용: 스프라이트를 주어진 상자에 꽉 차게(잘리지 않게) 그린 캔버스
@@ -777,10 +788,10 @@
 
   // 크기 통일: 직원(약 91 단위 높이)과 일반 민원인을 1:1로, 꼬마는 살짝 작게, 보스는 더 크게
   const H50 = { dog: 60, bossdog: 100, noise: 85, parcel: 86, parking: 83, leak: 84, drip: 84, call: 85, drunk: 98, rider: 85, smoker: 85, boss1: 100, boss2: 92, boss3: 92, raid: 92 };
-  const PERSON_H = 91, REL = { dog: 0.5, bossdog: 1.4, tamed: 1.0, drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };
+  const PERSON_H = 91, REL = { dog: 0.55, bossdog: 1.4, tamed: 1.15, drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };   // dog: 직원 키의 약 절반(40~45px)
   function enemySize(type, rel) { return 50 * PERSON_H * (rel || REL[type] || 1) / (H50[type] || 85); }   // enemy(size) 인자값
   root.ART = {
-    person, enemy, enemySize, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
+    person, enemy, enemySize, enemyH, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
     loadSprites, portraitCanvas,
     spritesReady: () => SPR_STATE.done,
   };

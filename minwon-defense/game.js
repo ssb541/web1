@@ -94,25 +94,25 @@
   }
 
   /* ---------------- 흐름 ---------------- */
+  // 첫 화면: 제목 + 한 줄 소개 + 기록 + 큰 시작 버튼만. 설명은 '❓ 방법'에서
   function showTitle() {
     openModal(`
       <div class="title-art">🏢🛡️</div>
       <h2 class="center">민원 방어대</h2>
-      <p class="sub center">관리사무소 24시 — 직원을 뽑고, 배치하고, 민원을 막아내세요</p>
-      <div class="sub">
-        <b>1.</b> 매일 아침 이력서 3장 중 한 명을 <b>채용</b>해요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
-        <b>2.</b> 직원을 배치 구역 <b>원하는 곳에 끌어서</b> 세워요. 근무가 시작되면 앞으로 달려 나가 민원을 잡아요.<br>
-        <b>3.</b> 같은 직군(현장·사무·베테랑·신입)과 <b>속성</b>(🔥불·💧물·⚡전기·🪨땅)을 모으면 <b>시너지</b>가, 특정 직원끼리 모이면 <b>특별 조합</b>이 발동해요.<br>
-        <b>4.</b> ▶ 근무 시작! 전투는 자동이에요. 민원이 입구까지 닿으면 <b>평판</b>이 깎여요.<br>
-        <b>5.</b> ${M.FINAL_DAY}일차 <b>입주자대표회의</b>를 막아내면 클리어!
-      </div>
-      <p class="sub center">최고 기록 ${best() ? best() + '일차' : '없음'} · 클리어 ${wins()}회</p>
-      <div class="row"><button class="btn go" id="mStart">▶ 첫 출근하기</button></div>
-      <div class="row"><button class="btn nw" id="mDaily">📅 오늘의 당직<small class="bsub">${todayStr()}</small></button><button class="btn" id="mDex">📖 도감</button><button class="btn" id="mHub">🏆 랭킹·레이드</button></div>`);
+      <p class="sub center">직원을 뽑아 배치하고 민원을 막아내자!</p>
+      <p class="titleBest">최고 기록 <b>${best() ? best() + '일차' : '없음'}</b> · 클리어 <b>${wins()}회</b></p>
+      <div class="row"><button class="btn go" id="mStart">▶ 게임 시작</button></div>
+      <div class="titleRow">
+        <button class="btn tbtn" id="mDaily" title="오늘의 당직 ${todayStr()}">📅 오늘의 당직</button>
+        <button class="btn tbtn" id="mDex">📖 도감</button>
+        <button class="btn tbtn" id="mHub">🏆 랭킹</button>
+        <button class="btn tbtn" id="mHelp">❓ 방법</button>
+      </div>`, 'title');
     $('mStart').onclick = () => { sfx('start'); startRun(); };
     $('mDaily').onclick = () => { sfx('start'); startRun({ daily: todayStr() }); };
     $('mDex').onclick = () => window.MWX && MWX.openCodex(showTitle);
     $('mHub').onclick = () => window.MWX && MWX.openHub(showTitle);
+    $('mHelp').onclick = () => { sfx('click'); showHelp(showTitle); };
   }
 
   function startRun(opts) {
@@ -451,9 +451,7 @@
     G.gold -= 3; G.draftsLeft = 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3));
   };
   $('bGo').onclick = startBattle;
-  function showHelp() {
-    const prev = box.innerHTML, was = !modal.hidden;
-    if (was) return;
+  function showHelp(back) {
     openModal(`<h2>❓ 게임 방법</h2><div class="sub">
       <b>1. 채용</b> 매일 아침 이력서 3장 중 한 명을 뽑아요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
       <b>2. 배치</b> 직원을 <b>끌어서</b> 배치 구역 안 원하는 곳에 세워요. 근무가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 쫓아가 잡고, 끝나면 제자리로 돌아와요. 길목을 넓게 막아야 민원이 관리사무소로 못 들어가요. 귀찮으면 <b>🧩 자동 배치</b>!<br>
@@ -461,11 +459,11 @@
       <b>4. 근무 시작</b> 전투는 자동이에요. 민원이 왼쪽 <b>관리사무소</b>에 닿으면 평판이 깎이고, 0이 되면 끝나요.<br>
       <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%), <b>🪑 자리 +1</b>(배치 인원 늘리기)을 할 수 있어요. 배치 인원은 이틀마다 자동으로도 1명씩 늘고, 비품 '책상 한 줄 추가'로도 늘어요(최대 9명).<br>
       <b>📱 팁</b> 폰을 <b>가로로</b> 돌리면 판이 더 크게 보여요.<br>
-      <b>6. 목표</b> ${M.FINAL_DAY}일간 버티고 4일마다 나오는 <b>보스</b>를 막으세요. 마지막은 입주자대표회의!</div>
+      <b>6. 목표</b> ${M.FINAL_DAY}일간 버티고 3일마다 나오는 <b>보스</b>를 막으세요. 마지막은 입주자대표회의!</div>
       <div class="row"><button class="btn go" id="mHelpOk">알겠어요</button></div>`);
-    $('mHelpOk').onclick = closeModal;
+    $('mHelpOk').onclick = () => { if (back) back(); else closeModal(); };
   }
-  $('bHelp').onclick = showHelp;
+  $('bHelp').onclick = () => showHelp();
   $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('bSpeed').textContent = 'x' + speed; };
   $('bMute').onclick = () => { muted = !muted; store.set('mw_mute', muted ? '1' : '0'); $('bMute').textContent = muted ? '🔇' : '🔊'; };
 
@@ -718,20 +716,40 @@
     ctx.fillStyle = '#2b2540'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.text, x, y + 1);
     ctx.restore();
   }
-  // 굴복·갱생한 민원인: 고개 숙이고 땀 흘리며 사과하고, 오른쪽 출구로 얌전히 걸어 나감
+  // 굴복·갱생한 민원인: 고개 숙이고 땀 흘리며 사과하고, 단지 안쪽(왼쪽 출구)으로 얌전히 걸어 나감
+  // (민원 도트는 원래 왼쪽을 보고 있어서 반전 없이 왼쪽으로 걸으면 자연스러워요)
   function drawExit(g, t) {
-    const boss = ENEMIES[g.type].boss;
-    let size = ART.enemySize(g.type) * (boss ? .9 : .85);
-    if (g.tamed) { const kk = easeIO(Math.min(1, g.t / .9)); size = lerp(ART.enemySize(g.type), ART.enemySize(g.type, 1.0), kk); }   // 보스가 직원 크기로 작아짐
-    const hh = size / 50 * 40, up = g.tamed ? 0 : Math.max(0, size / 50 - 1.15) * 34;
-    ctx.save(); ctx.translate(g.x, g.y - up); ctx.scale(-1, 1); ctx.rotate(-.1);   // 오른쪽으로 걸어감(좌우 반전) + 고개 숙임
+    const base = ART.enemySize(g.type);
+    let size = base * .85;   // 순해지며 몸집이 한 뼘 작아짐
+    if (g.tamed) { const kk = easeIO(Math.min(1, g.t / .9)); size = lerp(base, ART.enemySize(g.type, 1.15), kk); }   // 목줄 찬 보스는 직원 크기까지 작아짐
+    const sc = size / 50, up = Math.max(0, sc - 1.15) * 34;
+    const hh = Math.max(22, (ART.enemyH ? ART.enemyH(g.type, g.tamed) : 74) * sc);
+    ctx.save();
+    ctx.translate(g.x, g.y - up);
+    // 험악한 붉은기 대신 부드러운 파스텔 후광
+    const halo = ctx.createRadialGradient(0, -hh * .45, 2, 0, -hh * .45, hh * .95);
+    halo.addColorStop(0, g.tamed ? 'rgba(196,255,216,.46)' : 'rgba(255,224,240,.42)');
+    halo.addColorStop(.6, 'rgba(214,240,255,.20)'); halo.addColorStop(1, 'rgba(214,240,255,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.ellipse(0, -hh * .42, hh * .92, hh * .82, 0, 0, 6.3); ctx.fill();
+    ctx.rotate(-.13 - Math.sin(g.t * 9 + g.bob) * .015);   // 수그린 자세 + 종종걸음
+    if ('filter' in ctx) ctx.filter = 'saturate(.42) brightness(1.12) contrast(.92)';   // 순해진 파스텔 톤
     ART.enemy(ctx, g.type, 0, 0, size, t, { moving: true, seed: g.bob, tamed: g.tamed });
+    if ('filter' in ctx) ctx.filter = 'none';
     ctx.restore();
+    // 머리 위 반짝이: 순해졌다는 표시
+    for (let i = 0; i < 3; i++) {
+      const ph = (g.t * 1.15 + i * .34) % 1, a = Math.sin(ph * Math.PI);
+      if (a < .06) continue;
+      const sx = g.x + (i - 1) * hh * .46, sy = g.y - up - hh * (i === 1 ? 1.0 : .88) - ph * 10;
+      ctx.save(); ctx.globalAlpha = a * .95;
+      px(sx, sy, 4, '#fff8cc'); px(sx - 5, sy, 2, '#ffd9ef'); px(sx + 5, sy, 2, '#ffd9ef'); px(sx, sy - 5, 2, '#d8f6ff'); px(sx, sy + 5, 2, '#d8f6ff');
+      ctx.restore();
+    }
     for (let i = 0; i < 2; i++) { const f = (g.t * 1.3 + i * .5) % 1; ctx.save(); ctx.globalAlpha = 1 - f; px(g.x + 10 + i * 9, g.y - up - hh * .85 + f * 16, 5, '#8fd8ff'); ctx.restore(); }   // 땀방울
     if (g.msg && g.t < 1.9) {
       const a = g.t < .15 ? g.t / .15 : g.t > 1.6 ? Math.max(0, (1.9 - g.t) / .3) : 1;
       ctx.save(); ctx.globalAlpha = a; ctx.font = 'bold 13px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
-      const txt = g.msg.replace(/^"|"$/g, ''), w = ctx.measureText(txt).width + 18, h = 24, x = Math.max(w / 2 + 4, Math.min(VIEW.w - w / 2 - 4, g.x)), y = g.y - up - hh - 26 - Math.min(6, g.t * 10);
+      const txt = g.msg.replace(/^"|"$/g, ''), w = ctx.measureText(txt).width + 18, h = 24, x = Math.max(w / 2 + 4, Math.min(VIEW.w - w / 2 - 4, g.x)), y = g.y - up - hh - 14 - Math.min(6, g.t * 10);
       ctx.fillStyle = '#fffdf4'; ctx.strokeStyle = '#2b2540'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 10) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(g.x - 5, y + h / 2 - 1); ctx.lineTo(g.x, y + h / 2 + 8); ctx.lineTo(g.x + 6, y + h / 2 - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -875,8 +893,8 @@
       if (B.quip.length) { pushTicker(B.quip.shift()); B.quip.length = 0; }
       if (B.leaked !== leakSeen) { if (B.leaked > leakSeen) { sfx('leak'); shake = 0.6; } leakSeen = B.leaked; }
       if (Math.round(B.rep) !== repShown || B.over || ts - refreshAt > 400) { repShown = Math.round(B.rep); refreshAt = ts; refresh(); }
-      if (B.over) { G.phase = 'result'; leakSeen = 0; setTimeout(finishBattle, B.hadBoss && B.over === 'win' ? 2200 : 600); }   // 보스 격파 연출(사과·퇴장)을 볼 시간
-    } else if (G && G.phase === 'result' && B) { M.stepFx(B, dt * speed); }
+      if (B.over) { G.phase = 'result'; leakSeen = 0; setTimeout(finishBattle, B.hadBoss && B.over === 'win' ? 2200 : 600); }   // 보스 격파 연출(목줄·사과·왼쪽 퇴장)을 충분히 보여준 뒤 결과 창
+    } else if (G && G.phase === 'result' && B) M.stepFx(B, dt * speed);   // 결과 창이 뜨기 전까지 퇴장 연출 계속
     else if (!G || G.phase !== 'battle') leakSeen = 0;
     draw(ts);
     requestAnimationFrame(frame);
