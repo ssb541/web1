@@ -134,9 +134,9 @@
       ${nickRow()}
       <div class="row"><button class="btn go" id="rdGo" ${deck ? '' : 'disabled'}>⚔️ 출전하기 (${M.RAID_SECONDS}초)</button></div>
       ${deck ? `<p class="sub">출전 덱: ${deckEmoji(deck)}</p>` : '<p class="sub">출전할 덱이 없어요. 먼저 한 판 플레이해서 직원을 배치해 보세요.</p>'}
-      <b>기여도 순위</b>
+      <b>기여도 순위</b>${st.top.some(r => r.sample) ? ' <span class="sub">(‘예시’는 모의 서버 예시 기록이라 보스 HP에 반영되지 않아요)</span>' : ''}
       <table class="rank"><tr><th>#</th><th>닉네임</th><th>누적 피해</th><th>기여</th><th>덱</th></tr>
-      ${st.top.map((r, i) => `<tr class="${r.nick === nick() ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.nick)}</td><td>${num(r.total)}</td><td>${st.total ? Math.round(r.total / st.total * 1000) / 10 : 0}%</td><td><div class="dk">${deckIcons(r.deck)}</div></td></tr>`).join('') || '<tr><td colspan="5" class="sub">아직 아무도 도전하지 않았어요.</td></tr>'}</table>`;
+      ${st.top.map((r, i) => `<tr class="${r.nick === nick() ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.nick)}${r.sample ? ' <small class="sub">(예시)</small>' : ''}</td><td>${num(r.total)}</td><td>${r.sample ? '예시' : st.total ? Math.round(r.total / st.total * 1000) / 10 + '%' : '0%'}</td><td><div class="dk">${deckIcons(r.deck)}</div></td></tr>`).join('') || '<tr><td colspan="5" class="sub">아직 아무도 도전하지 않았어요.</td></tr>'}</table>`;
     const go = $('rdGo');
     if (go) go.onclick = () => {
       const n = ensureNick(); if (!n) return;
@@ -192,13 +192,14 @@
   }
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   function drawJournal(G, outcome) {
-    const cvs = document.createElement('canvas'); cvs.width = 720; cvs.height = 1040; const c = cvs.getContext('2d');
+    const codeRows = Math.ceil(encodeDeck(M.deckSnapshot(G)).length / 78), CH = 1040 + 60 + codeRows * 17;
+    const cvs = document.createElement('canvas'); cvs.width = 720; cvs.height = CH; const c = cvs.getContext('2d');
     c.imageSmoothingEnabled = false;   // 픽셀 도트 스프라이트가 뭉개지지 않게
     const F = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
     const txt = (t, x, y, size, col, al, wt) => { c.font = `${wt || 'bold'} ${size}px ${F}`; c.textAlign = al || 'left'; c.textBaseline = 'middle'; c.fillStyle = col || '#fff'; c.fillText(t, x, y); };
-    const bg = c.createLinearGradient(0, 0, 0, 1040); bg.addColorStop(0, '#2c3a66'); bg.addColorStop(1, '#171c2a'); c.fillStyle = bg; c.fillRect(0, 0, 720, 1040);
-    c.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 9; i++) c.fillRect(40 + i * 75, 0, 28, 1040);
-    rr(c, 28, 28, 664, 984, 28); c.fillStyle = '#fbf6e8'; c.fill(); c.strokeStyle = '#2b2540'; c.lineWidth = 6; c.stroke();
+    const bg = c.createLinearGradient(0, 0, 0, CH); bg.addColorStop(0, '#2c3a66'); bg.addColorStop(1, '#171c2a'); c.fillStyle = bg; c.fillRect(0, 0, 720, CH);
+    c.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 9; i++) c.fillRect(40 + i * 75, 0, 28, CH);
+    rr(c, 28, 28, 664, CH - 56, 28); c.fillStyle = '#fbf6e8'; c.fill(); c.strokeStyle = '#2b2540'; c.lineWidth = 6; c.stroke();
     // 머리
     c.fillStyle = '#e8433b'; rr(c, 28, 28, 664, 110, 28); c.fill(); c.fillRect(28, 100, 664, 38);
     txt('📔 근무 일지', 360, 70, 44, '#fff', 'center'); txt('민원 방어대 · 관리사무소 24시', 360, 112, 20, '#ffd9d6', 'center', '600');
@@ -233,6 +234,12 @@
     const cmb = M.comboInfo(G).filter(x => x.on).map(x => '★' + x.name);
     const lines = [syn.join('  ·  '), cmb.join('  ·  ')].filter(Boolean);
     lines.forEach((l, i) => txt(l.length > 40 ? l.slice(0, 40) + '…' : l, 360, 968 + i * 28 - (lines.length > 1 ? 8 : 0), 18, '#6a5f86', 'center', '600'));
+    // 하단: 덱 공유 코드 (친구가 '합동 근무'의 덱 코드 칸에 붙여넣어 불러올 수 있어요)
+    const code = encodeDeck(M.deckSnapshot(G)), rowsC = [];
+    for (let i = 0; i < code.length; i += 78) rowsC.push(code.slice(i, i + 78));
+    txt('🔗 내 덱 공유 코드', 60, 1038, 18, '#2b2540');
+    c.font = '12px "SFMono-Regular",Menlo,Consolas,monospace'; c.textAlign = 'left'; c.fillStyle = '#6a5f86';
+    rowsC.forEach((r, i) => c.fillText(r, 60, 1064 + i * 17));
     return cvs;
   }
   function resultText(G, outcome) {
