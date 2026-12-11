@@ -203,9 +203,9 @@
   ENEMIES.bossdog = { name: '목줄 안 한 개 아줌마', emoji: '🐕', hp: 250, spd: 24, atk: 8, itv: 1.3, reach: 48, cost: 0, size: 60, leak: 2, boss: true, summon: 'dog', summonT: 4.5, tame: true };
   ENEMIES.dog = { name: '풀린 강아지', emoji: '🐶', hp: 16, spd: 125, atk: 5, itv: 0.8, reach: 34, cost: 0, size: 28, leak: 1 };
   const BOSS_ORDER = ['bossdog', 'boss1', 'boss2', 'boss3'];   // 3·6·9·12일차 (이후 무한 모드에서도 반복)
-  // 굴복한 민원인이 퇴장하며 하는 말
-  const SURRENDER = ['"죄송합니다…"', '"다음엔 조심할게요"', '"바로 치울게요"', '"제가 너무했네요…"', '"주민분들께 사과드립니다"'];
-  const SURRENDER_BOSS = { bossdog: '"아 죄송합니다…"', boss1: '"…제가 너무 흥분했네요"', boss2: '"방송 끄겠습니다…"', boss3: '"안건 철회합니다…"', raid: '"감사를 마칩니다…"' };
+  // 굴복·갱생한 민원인이 순해져서 왼쪽으로 지나가며 하는 말
+  const SURRENDER = ['"죄송합니다…"', '"수고하십니다!"', '"조용히 지낼게요"', '"바로 치울게요"', '"다음엔 조심할게요"', '"제가 너무했네요…"'];
+  const SURRENDER_BOSS = { bossdog: '"죄송합니다… 목줄 채울게요"', boss1: '"…제가 너무 흥분했네요"', boss2: '"방송 끄겠습니다…"', boss3: '"안건 철회합니다…"', raid: '"감사를 마칩니다…"' };
 
   const QUIPS = {
     noise: ['"윗집에서 새벽에 러닝머신을 돌려요!"', '"쿵쿵 소리 때문에 잠을 못 자요!"', '"애들 뛰는 소리 좀 어떻게 해주세요!"'],
@@ -501,7 +501,7 @@
       units: [], enemies: [], queue: (opts.wave || G.wave).map(s => Object.assign({}, s)),
       bubbles: [], banners: [], actCd: [4, 4], bcT: 0, shake: 0, dmg: 0,
       fx: [], beams: [], puffs: [], proj: [], vfx: [], ghosts: [], lost: 0, nextE: 1, kills: 0, leaked: 0, mods,
-      regenT: 5, log: [], quip: [],
+      regenT: 5, log: [], quip: [], hadBoss: false,
     };
     boardUnits(G).concat(opts.allies || []).forEach(ru => {
       const d = UNITS[ru.key], gm = GRADES[ru.grade || 0].m, m = Math.pow(1.7, ru.star - 1) * gm;
@@ -538,8 +538,20 @@
       weakT: 0, markT: 0, burnT: 0, burnD: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
     B.enemies.push(e);
+    if (d.boss) B.hadBoss = true;   // 보스전이었는지 (격파 연출을 충분히 보여준 뒤 결과 창을 띄우는 데 사용)
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
     return e;
+  }
+
+  // 전투가 끝난 뒤에도 퇴장 연출(갱생해 걸어 나가는 민원 · 이펙트)이 계속 흐르도록 이펙트만 진행시킵니다
+  function stepFx(B, dt) {
+    if (!B) return;
+    B.fx.forEach(f => { f.t += dt; f.y -= 18 * dt; }); B.fx = B.fx.filter(f => f.t < 0.9);
+    B.beams.forEach(b => b.t += dt); B.beams = B.beams.filter(b => b.t < 0.12);
+    B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
+    B.bubbles.forEach(b => b.t += dt); B.bubbles = B.bubbles.filter(b => b.t < b.dur);
+    B.ghosts.forEach(g => { g.t += dt; if (g.exit) g.x += g.vx * dt * (g.t < 0.5 ? g.t / 0.5 : 1); });
+    B.ghosts = B.ghosts.filter(g => g.exit ? (g.x > -80 && g.t < 12) : g.t < 0.45);
   }
 
   function addFx(B, x, y, text, col) { B.fx.push({ x, y, text, col: col || '#fff', t: 0 }); }
@@ -613,11 +625,11 @@
   function killEnemy(B, e, src) {
     e.dead = true; B.kills++;
     const d0 = ENEMIES[e.type];
-    // 쓰러져 사라지는 대신 '굴복·갱생' 상태로 사과하고 오른쪽 출구로 걸어 나갑니다 (이미 제압돼 공격·평판 감점 없음)
+    // 쓰러져 사라지는 대신 '굴복·갱생' 상태로 사과하고 단지 안쪽(왼쪽 출구)으로 얌전히 걸어 나갑니다 (이미 제압돼 공격·평판 감점 없음)
     const exits = B.ghosts.filter(g => g.exit).length;
     if (exits < 26) {
       const showMsg = d0.boss || (rnd() < 0.5 && B.ghosts.filter(g => g.exit && g.msg && g.t < 1.6).length < 4);
-      B.ghosts.push({ exit: true, type: e.type, x: e.x, y: e.y, t: 0, vx: d0.boss ? 52 : 62 + rnd() * 22, tamed: !!d0.tame, msg: showMsg ? (SURRENDER_BOSS[e.type] || pick(SURRENDER)) : '', bob: rnd() * 6 });
+      B.ghosts.push({ exit: true, dir: -1, type: e.type, x: e.x, y: e.y, t: 0, vx: -(d0.boss ? 44 : 56 + rnd() * 20), tamed: !!d0.tame, msg: showMsg ? (SURRENDER_BOSS[e.type] || pick(SURRENDER)) : '', bob: rnd() * 6 });
     }
     B.vfx.push({ k: 'spark', x: e.x, y: e.y - 10, col: '#ffe9a8', s: (e.id * 131) % 997, dur: .42, t: 0 });
     if (d0.boss) B.shake = Math.max(B.shake, 0.6);
@@ -852,7 +864,7 @@
     B.puffs.forEach(p => p.t += dt); B.puffs = B.puffs.filter(p => p.t < 0.45);
     B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
     B.ghosts.forEach(g => { g.t += dt; if (g.exit) g.x += g.vx * dt * (g.t < 0.5 ? g.t / 0.5 : 1); });
-    B.ghosts = B.ghosts.filter(g => g.exit ? (g.x < W + 80 && g.t < 12) : g.t < 0.45);
+    B.ghosts = B.ghosts.filter(g => g.exit ? (g.x > -80 && g.t < 12) : g.t < 0.45);
     // 날아가는 물건: 도착하면 피해
     B.proj.forEach(p => {
       p.t += dt; if (p.t < p.dur) return; p.done = true;
@@ -938,7 +950,7 @@
   function startRun(G) { G.wave = makeWave(G.day, G); }
 
   const api = {
-    SEE_X, elCol, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
+    SEE_X, elCol, stepFx, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,

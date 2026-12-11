@@ -218,3 +218,23 @@ textarea.inp{min-height:64px;resize:vertical;font-size:12px}
 }
 
 .msyn{margin:6px 0 0;font-weight:700}.msyn.ok{color:#7be0a0}.msyn.warn{color:#ffb347}
+
+/* 첫 화면: 제목·한 줄 소개·기록·큰 시작 버튼만 (모바일 390px에서도 스크롤 없이) */
+.box.title{max-width:430px;padding:22px 20px 18px;text-align:center}
+.box.title .title-art{font-size:52px;margin:0 0 2px}
+.box.title h2{font-size:30px;margin:0 0 2px;letter-spacing:.02em}
+.box.title .sub{margin:4px 0 6px;font-size:14px}
+.box.title .titleBest{margin:0 0 14px;font-size:13px;color:var(--sub)}
+.box.title .titleBest b{color:var(--gold)}
+.box.title .row{margin:0}
+.box.title .go{width:100%;flex:none;padding:15px 10px;font-size:20px;border-radius:14px;letter-spacing:.02em}
+.box.title .titleRow{display:flex;gap:6px;margin-top:10px}
+.box.title .titleRow .btn{flex:1 1 0;min-width:0;padding:8px 2px;font-size:11.5px;white-space:nowrap;border-radius:10px}
+@media (max-width:430px){
+  #modal{padding:8px}
+  .box.title{padding:16px 12px 14px}
+  .box.title .title-art{font-size:44px}
+  .box.title h2{font-size:26px}
+  .box.title .titleRow{gap:4px}
+  .box.title .titleRow .btn{font-size:10px;padding:8px 1px}
+}
