@@ -366,11 +366,11 @@
     st = st || {};
     const o = PEOPLE[key], s = o.scale || 1;
     const idle = st.dead ? 0 : Math.sin(t * 3 + (st.seed || 0)) * 1.6;
-    const walk = st.walk ? Math.sin(t * 12) : 0, hop = st.walk ? -Math.abs(walk) * 4 : 0;
+    const walk = st.walk ? Math.sin(t * 12) : 0, hop = st.walk ? -Math.abs(walk) * 5 : 0;
     c.save();
     c.translate(x + (st.lunge || 0), y + idle * 0.5 + hop); c.scale(st.flip ? -s : s, s);
     if (st.dead) { const f = Math.min(1, (st.deadT || 0) / 0.35); c.translate(0, 4 + f * 16); c.rotate(f * 1.45); c.globalAlpha = 0.55; }
-    else c.rotate((st.lean || 0) * 0.12 + (st.walk ? 0.05 : Math.sin(t * 2.6 + (st.seed || 0)) * 0.012));
+    else c.rotate((st.lean || 0) * 0.12 + (st.walk ? 0.07 + Math.sin(t * 12) * 0.03 : Math.sin(t * 2.6 + (st.seed || 0)) * 0.012));
     const cx = 0, cy = 0, hy = -21 + idle * 0.4 + (st.walk ? Math.sin(t * 24) * 0.9 : 0);
     E(c, 0, 38, 21 + hop * 0.7, 6 + hop * 0.15, 'rgba(0,0,0,.28)', 0);
     // 픽셀 도트 PNG 가 있으면 그걸 그리고, 없으면 아래 절차적 드로잉으로 대체
@@ -691,12 +691,15 @@
     const boss = type === 'boss1' || type === 'boss2' || type === 'boss3' || type === 'raid' || type === 'bossdog';
     const sc = size / 50;
     const moving = st.moving !== false;
-    const bounce = moving ? Math.abs(Math.sin(t * 6 + (st.seed || 0))) * (boss ? 2.2 : 2.8) : 0;
-    const sway = moving ? Math.sin(t * 6 + (st.seed || 0)) * 0.012 : 0;
+    const ph = t * 7 + (st.seed || 0);
+    // 걷기 모션: 상하 통통 바운스 + 미세 기울기 (살아 움직이는 느낌)
+    const bounce = moving ? Math.abs(Math.sin(ph)) * (boss ? 3.2 : 5) : 0;
+    const sway = moving ? Math.sin(ph) * 0.035 : 0;
+    const land = moving ? Math.max(0, 1 - Math.abs(Math.sin(ph)) * 2.4) * 0.07 : 0;   // 발이 땅에 닿을 때 살짝 찌그러짐
     c.save();
     c.translate(x + (st.lunge || 0), y - bounce);
     c.rotate(sway);
-    c.scale(sc * (1 + (st.squash || 0) * 0.16), sc * (1 - (st.squash || 0) * 0.12));
+    c.scale(sc * (1 + (st.squash || 0) * 0.16 + land), sc * (1 - (st.squash || 0) * 0.12 - land));
     const img = spr('enemies', key);
     if (!boss || (type === 'bossdog' && !img)) E(c, 0, 38, st.tamed ? 20 : 26, 5, 'rgba(0,0,0,.25)', 0);
     if (img) {

@@ -63,7 +63,7 @@
         return `<div class="it ${c.on ? 'own' : c.n ? '' : 'dim'}">${c.on ? '<span class="own-tag">발동 중!</span>' : c.n ? `<span class="own-tag">${c.n}/${c.keys.length}</span>` : ''}
           <b class="n">${c.on ? '★ ' : ''}${c.name}</b>
           <div class="pts">${co.keys.map(k => `<span style="opacity:${have.has(k) ? 1 : .35}">${UI.pImg(k, 'pt xs')}</span>`).join('')}</div>
-          <div>${co.keys.map(k => UNITS[k].name.split(' ')[1]).join(' + ')}</div><div class="ds">${c.text}</div></div>`;
+          <div>${co.keys.map(k => UNITS[k].name).join(' + ')}</div><div class="ds">${c.text}</div></div>`;
       }).join('') + '</div><p class="sub">배치(또는 합성으로 물려받은 기술)로 필요한 직원이 모두 모이면 자동으로 발동해요.</p>';
     } else {
       body = '<div class="dex">' + Object.keys(RELICS).map(k => {
@@ -127,32 +127,53 @@
 
   async function tabRaid(back) {
     const st = await NET.getRaid(20); if (!$('hubBody')) return;
-    const pct = Math.max(0, Math.min(100, st.hp / NET.RAID_HP * 100)), deck = myDeck();
+    const deck = myDeck();
+    const stage = Math.max(1, Number(UI.store.get('mw_raid_stage') || 1));
+    const bestStage = Number(UI.store.get('mw_raid_best') || 0);
+    const info = M.raidStageInfo(stage);
+    const pct = Math.max(0, Math.min(100, st.hp / NET.RAID_HP * 100));
     $('hubBody').innerHTML = `
-      <div class="sub" style="margin-bottom:2px"><b style="font-size:16px;color:#fff">📋 전 단지 합동 감사단</b> · 모든 주민이 함께 상대하는 거대 보스예요.<br>내 덱으로 <b>${M.RAID_SECONDS}초</b> 동안 때린 피해가 누적됩니다. (긴급 지시 스킬도 쓸 수 있어요!)</div>
-      <div class="bar2"><i style="width:${pct}%"></i><b>${st.hp > 0 ? `남은 HP ${num(st.hp)} / ${num(NET.RAID_HP)}` : '🎉 토벌 완료! (계속 도전해 순위를 올리세요)'}</b></div>
+      <div class="sub" style="margin-bottom:6px"><b style="font-size:16px;color:#fff">🗼 단계별 보스 도전</b> · 내 덱으로 <b>${info.seconds}초</b> 안에 보스를 쓰러뜨리면 <b>다음 단계</b>가 열려요.<br>단계마다 보스가 바뀌고 체력이 올라갑니다. 내가 넣은 피해는 아래 연합 레이드에도 쌓여요.</div>
+      <div class="bar2"><i style="width:100%"></i><b>${info.stage}단계 · ${esc(info.name)} · HP ${num(info.hp)}</b></div>
+      <p class="sub">지금 도전 <b>${info.stage}단계</b> · 최고 기록 <b>${bestStage ? bestStage + '단계' : '없음'}</b> · 제한시간 ${info.seconds}초</p>
       ${nickRow()}
-      <div class="row"><button class="btn go" id="rdGo" ${deck ? '' : 'disabled'}>⚔️ 출전하기 (${M.RAID_SECONDS}초)</button></div>
+      <div class="row"><button class="btn go" id="rdStage" ${deck ? '' : 'disabled'}>⚔️ ${info.stage}단계 도전 (${info.seconds}초)</button>
+        <button class="btn" id="rdReset" ${stage > 1 ? '' : 'disabled'}>🔽 1단계부터</button></div>
       ${deck ? `<p class="sub">출전 덱: ${deckEmoji(deck)}</p>` : '<p class="sub">출전할 덱이 없어요. 먼저 한 판 플레이해서 직원을 배치해 보세요.</p>'}
+      <div class="sub" style="margin:14px 0 2px"><b style="font-size:15px;color:#fff">🏛️ 연합 레이드</b> · 모든 주민이 함께 상대하는 거대 보스(전 단지 합동 감사단)예요. 내 피해가 누적됩니다.</div>
+      <div class="bar2"><i style="width:${pct}%"></i><b>${st.hp > 0 ? `남은 HP ${num(st.hp)} / ${num(NET.RAID_HP)}` : '🎉 토벌 완료! (계속 도전해 순위를 올리세요)'}</b></div>
       <b>기여도 순위</b>${st.top.some(r => r.sample) ? ' <span class="sub">(‘예시’는 모의 서버 예시 기록이라 보스 HP에 반영되지 않아요)</span>' : ''}
       <table class="rank"><tr><th>#</th><th>닉네임</th><th>누적 피해</th><th>기여</th><th>덱</th></tr>
       ${st.top.map((r, i) => `<tr class="${r.nick === nick() ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.nick)}${r.sample ? ' <small class="sub">(예시)</small>' : ''}</td><td>${num(r.total)}</td><td>${r.sample ? '예시' : st.total ? Math.round(r.total / st.total * 1000) / 10 + '%' : '0%'}</td><td><div class="dk">${deckIcons(r.deck)}</div></td></tr>`).join('') || '<tr><td colspan="5" class="sub">아직 아무도 도전하지 않았어요.</td></tr>'}</table>`;
-    const go = $('rdGo');
-    if (go) go.onclick = () => {
+    const rs = $('rdReset');
+    if (rs) rs.onclick = () => { UI.store.set('mw_raid_stage', '1'); UI.sfx('click'); tabRaid(back); };
+    const go = $('rdStage');
+    if (!go) return;
+    go.onclick = () => {
       const n = ensureNick(); if (!n) return;
+      const sg = info.stage;
       UI.runSideBattle('raid', deck, null, async (bb) => {
-        const dmg = Math.round(bb.dmg);
+        const dmg = Math.round(bb.dmg), win = bb.over === 'win';
         await NET.submitRaidHit({ nick: n, damage: dmg, deck });
         const after = await NET.getRaid(20), mine = after.top.findIndex(r => r.nick === n);
+        const bossLeft = Math.round(((bb.enemies || []).find(e => e.type === bb.stageType) || {}).hp || 0);
+        const next = M.raidStageInfo(sg + 1);
+        if (win) {
+          UI.store.set('mw_raid_stage', String(sg + 1));
+          if (sg > Number(UI.store.get('mw_raid_best') || 0)) UI.store.set('mw_raid_best', String(sg));
+        }
         const contrib = bb.units.slice().sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
-        UI.sfx('win');
-        UI.openModal(`<div class="title-art">📋</div><h2 class="center">감사 종료!</h2>
-          <div class="kv"><span>이번 판 피해</span><b>${num(dmg)}</b><span>내 누적 피해</span><b>${mine >= 0 ? num(after.top[mine].total) : num(dmg)}</b><span>현재 순위</span><b>${mine >= 0 ? (mine + 1) + '위' : '20위 밖'}</b><span>보스 남은 HP</span><b>${num(after.hp)}</b></div>
+        UI.sfx(win ? 'win' : 'lose');
+        UI.openModal(`<div class="title-art">${win ? '🏆' : '😵'}</div><h2 class="center">${win ? `${sg}단계 클리어!` : `${sg}단계 실패`}</h2>
+          <p class="sub center">${win ? `다음은 <b>${next.stage}단계 · ${esc(next.name)}</b> (HP ${num(next.hp)}, ${next.seconds}초)` : `보스를 쓰러뜨리지 못했어요. 남은 HP ${num(bossLeft)}`}</p>
+          <div class="kv"><span>이번 판 피해</span><b>${num(dmg)}</b><span>내 누적 피해</span><b>${mine >= 0 ? num(after.top[mine].total) : num(dmg)}</b><span>현재 순위</span><b>${mine >= 0 ? (mine + 1) + '위' : '20위 밖'}</b><span>연합 보스 HP</span><b>${num(after.hp)}</b></div>
           <b>직원별 기여</b><table class="rank">${contrib.map(u => `<tr><td>${UI.pImg(u.key, 'pt xs')}</td><td>${UNITS[u.key].name}</td><td>${num(Math.round(u.dmg || 0))}</td><td>${dmg ? Math.round((u.dmg || 0) / dmg * 100) : 0}%</td></tr>`).join('')}</table>
-          <div class="row"><button class="btn go" id="rsRank">🏛️ 순위 보기</button><button class="btn" id="rsAgain">🔁 다시 출전</button><button class="btn" id="rsClose">닫기</button></div>`);
-        $('rsRank').onclick = () => openHub(back, 'raid'); $('rsAgain').onclick = () => openHub(back, 'raid');
+          <div class="row">${win ? `<button class="btn go" id="rsNext">▶ ${next.stage}단계 도전</button>` : `<button class="btn go" id="rsAgain">🔁 ${sg}단계 다시 도전</button>`}<button class="btn" id="rsRank">🏛️ 순위 보기</button><button class="btn" id="rsClose">닫기</button></div>`);
+        const nx = $('rsNext'); if (nx) nx.onclick = () => openHub(back, 'raid');
+        const ag = $('rsAgain'); if (ag) ag.onclick = () => openHub(back, 'raid');
+        $('rsRank').onclick = () => openHub(back, 'raid');
         $('rsClose').onclick = () => back ? back() : UI.closeModal();
-      });
+      }, { stage: sg });
     };
   }
 
@@ -192,7 +213,7 @@
   }
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
   function drawJournal(G, outcome) {
-    const codeRows = Math.ceil(encodeDeck(M.deckSnapshot(G)).length / 78), CH = 1040 + 60 + codeRows * 17;
+    const codeRows = Math.ceil(encodeDeck(M.deckSnapshot(G)).length / 78), CH = 1040 + 84 + codeRows * 17;
     const cvs = document.createElement('canvas'); cvs.width = 720; cvs.height = CH; const c = cvs.getContext('2d');
     c.imageSmoothingEnabled = false;   // 픽셀 도트 스프라이트가 뭉개지지 않게
     const F = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
@@ -226,7 +247,7 @@
       const cx = 60 + (i % 5) * cw + cw / 2 + (deck.length < 5 && i < deck.length ? (5 - deck.length) * cw / 2 : 0), cy = 700 + Math.floor(i / 5) * 150;
       rr(c, cx - 56, cy - 44, 112, 138, 14); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = M.GRADES[u.grade || 0].col || '#d9d0b8'; c.lineWidth = u.grade ? 5 : 3; c.stroke();
       window.ART.person(c, u.key, cx, cy + 22, 1, { seed: i }); txt('★'.repeat(u.star), cx, cy - 30, 16, '#e0a21a', 'center');
-      txt(UNITS[u.key].name.split(' ')[1], cx, cy + 74, 16, '#2b2540', 'center');
+      txt(UNITS[u.key].name, cx, cy + 74, 16, '#2b2540', 'center');
       if (u.grade) txt(M.gradeName(u.key, u.grade), cx, cy - 12 + 0, 13, M.GRADES[u.grade].col === '#ffd23f' ? '#b8860b' : '#4a6fd0', 'center');
     });
     // 시너지 / 조합

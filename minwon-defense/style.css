@@ -21,6 +21,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .relics span{font-size:18px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 4px;cursor:help}
 .ctrl{display:flex;gap:4px;margin-left:auto}
 .mini{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-weight:700}
+.mini.on{background:#3a4d86;border-color:#8fa8ff;box-shadow:0 0 0 2px rgba(143,168,255,.35)}
+.mini:disabled{opacity:.4;cursor:not-allowed}
 
 #stage{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000;line-height:0}
 #cv{width:100%;height:auto;display:block;touch-action:manipulation}
@@ -54,7 +56,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .actions{display:flex;gap:6px;flex-wrap:wrap}
 .btn{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:700;flex:1 1 120px}
 .btn:disabled{opacity:.4;cursor:not-allowed}
-.btn.nw,#bMore,#bSlot,#bSnack,#bAuto{white-space:nowrap}
+.btn.nw,#bMore,#bSlot,#bSnack,#bAuto,#bBoost,#bRelic{white-space:nowrap}
 .btn .bsub{display:block;font-size:11px;font-weight:600;color:var(--sub);margin-top:1px}
 .btn.on{background:#3a6f4a;border-color:#7be0a0}
 .btn.go{background:linear-gradient(180deg,#ffb347,#f08a1c);color:#2b1700;border-color:#ffd9a0;flex:2 1 160px;font-size:16px}
