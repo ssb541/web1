@@ -95,13 +95,15 @@
 
   /* ---------------- 흐름 ---------------- */
   // 첫 화면: 제목 + 한 줄 소개 + 기록 + 큰 시작 버튼만. 설명은 '❓ 방법'에서
+  const campMax = () => Number(store.get('mw_campmax') || 0);   // 지금까지 클리어한 최고 단지 수 (직원 해금 표시에 사용)
   function showTitle() {
     openModal(`
       <div class="title-art">🏢🛡️</div>
       <h2 class="center">민원 방어대</h2>
       <p class="sub center">직원을 뽑아 배치하고 민원을 막아내자!</p>
       <p class="titleBest">최고 기록 <b>${best() ? best() + '일차' : '없음'}</b> · 클리어 <b>${wins()}회</b></p>
-      <div class="row"><button class="btn go" id="mStart">▶ 게임 시작</button></div>
+      <p class="regionLine">⛰️ <b>강원</b> 100~500세대 ${campMax() >= 5 ? '✅ 정복' : campMax() > 0 ? '· ' + campMax() + '단지 클리어' : ''}  ·  🌾 충청 600~1000세대 🔒 곧 오픈</p>
+      <div class="row"><button class="btn go" id="mStart">▶ 캠페인 시작</button></div>
       <div class="titleRow">
         <button class="btn tbtn" id="mDaily" title="오늘의 당직 ${todayStr()}">📅 오늘의 당직</button>
         <button class="btn tbtn" id="mDex">📖 도감</button>
@@ -119,14 +121,14 @@
     opts = opts || {};
     if (opts.daily) { M.setSeed(Number(opts.daily)); wasDaily = true; }
     else if (wasDaily) { M.setSeed(params.get('seed') ? Number(params.get('seed')) : null); wasDaily = false; }
-    G = M.newGame(); if (opts.daily) G.dailySeed = String(opts.daily);
+    G = opts.daily ? M.newGame() : M.newCampaign(); if (opts.daily) G.dailySeed = String(opts.daily);
     M.startRun(G); B = null; sel = null; side = null; paused = false; acc = 0;
-    closeModal(); beginDraft();
+    closeModal(); refresh(); if (G.camp) showStageIntro(); else beginDraft();
   }
 
   // 포기하고 타이틀로 (오늘의 당직도 새로고침 없이 다시 할 수 있음)
   function resetHud() {
-    $('hDay').textContent = `1/${M.FINAL_DAY}일차`;
+    $('hDay').textContent = '캠페인';
     $('hGold').textContent = '0';
     $('repFill').style.width = '100%'; $('repText').textContent = '10 / 10';
     $('relicRow').innerHTML = ''; $('syn').innerHTML = ''; $('combos').innerHTML = '';
@@ -224,7 +226,7 @@
   function showDraft(opts, rerolled) {
     const first = G.day === 1;
     openModal(`
-      <h2>📑 ${G.day}일차 면접</h2>
+      <h2>📑 ${G.camp ? M.campLabel(G) : G.day + '일차'} 면접</h2>
       <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}지원서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold} · 팀 ${G.roster.length}/${M.rosterCap(G)}명</p>
       <div class="resumes">${opts.map(resumeHtml).join('')}</div>
       <div class="row">
@@ -277,7 +279,7 @@
       const renderOver = () => {
       openModal(`
         <div class="title-art">😵</div>
-        <h2 class="center">${G.day}일차에 무너졌어요</h2>
+        <h2 class="center">${G.camp ? M.campLabel(G) + '에서' : G.day + '일차에'} 무너졌어요</h2>
         <p class="sub center">평판이 바닥나 관리소가 마비됐습니다…</p>
         <div class="kv"><span>도달한 날</span><b>${G.day}일차</b><span>처리한 민원</span><b>${G.stats.kills}건</b>
           <span>놓친 민원</span><b>${G.stats.leaked}건</b><span>최고 기록</span><b>${Math.max(prevBest, G.day)}일차</b></div>
@@ -296,7 +298,8 @@
     const stage = M.stageForDay(G.day);
     openModal(`
       <div class="title-art">🎉</div>
-      <h2 class="center">${G.day}일차 근무 완료!</h2>
+      <h2 class="center">${G.camp ? M.campLabel(G) : G.day + '일차'} 근무 완료!</h2>
+      ${G.camp && M.campPos(G).isFinal ? '<p class="sub center">🏆 <b>' + M.campPos(G).st.homes + '세대 단지</b>의 민원을 모두 정리했어요!</p>' : G.camp && M.campPos(G).isMini ? '<p class="sub center">⚔️ 중간 보스를 막아냈어요! 절반 왔습니다</p>' : ''}
       ${B.timeout ? '<p class="sub center">⏰ 근무 시간이 끝나 퇴근했어요 (평판이 남아 있어 클리어 처리)</p>' : ''}
       ${G.endless && G.day % 3 === 0 ? `<p class="sub center">🎖️ <b>${stage}단계</b> 돌파! 다음 보스는 더 강해집니다</p>` : ''}
       <div class="kv"><span>처리한 민원</span><b>${B.kills}건</b><span>놓친 민원</span><b>${B.leaked}건</b>
@@ -322,10 +325,81 @@
   }
 
   function afterRelic() {
+    const P = M.campPos(G);
+    if (P) {
+      if (P.isFinal) {
+        store.set('mw_campmax', String(Math.max(campMax(), Math.min(P.gi + 1, P.reg.stages.length))));
+        if (P.si === P.reg.stages.length - 1 && !G.endless) { showCampEnding(P); return; }
+        showStageClear(P); return;
+      }
+      advance(); return;
+    }
     if (G.day === M.FINAL_DAY && !G.endless) { showVictory(); return; }
     advance();
   }
-  function advance() { M.nextDay(G); B = null; beginDraft(); }
+  function advance() { M.nextDay(G); B = null; refresh(); if (G.camp && M.campPos(G).local === 1) showStageIntro(); else beginDraft(); }
+
+  /* ---------------- 지역 · 세대수 캠페인 화면 ---------------- */
+  // 단지 클리어: 평판 일부 회복 + 특전 3택1 (직원·자리·골드는 그대로 다음 단지로 이어집니다)
+  function showStageClear(P) {
+    const sc = M.stageClear(G), opts = M.perkOptions(G), next = P.reg.stages[(P.si + 1) % P.reg.stages.length];
+    refresh();
+    openModal(`
+      <div class="title-art">🏆</div>
+      <h2 class="center">${P.st.homes}세대 단지 클리어!</h2>
+      <p class="sub center">평판 <b>+${sc.heal}</b> 회복 · 직원과 골드는 다음 단지 <b>${next.homes}세대</b>로 그대로 이어져요</p>
+      <p class="sub center">🎁 단지 클리어 특전 — 한 가지를 고르세요</p>
+      <div class="cards">${opts.map(k => `<button class="card" data-k="${k}"><span class="em">${M.PERKS[k].emoji}</span><span class="nm">${M.PERKS[k].name}</span><span class="ds">${M.PERKS[k].text}</span></button>`).join('')}</div>`);
+    box.querySelectorAll('.card').forEach(b => b.onclick = () => {
+      const r = M.applyPerk(G, b.dataset.k); sfx('hire');
+      toast(b.dataset.k === 'elite' && r.key ? `${UNITS[r.key].name} 정예 영입!` : `${M.PERKS[b.dataset.k].name} 획득!`);
+      closeModal(); refresh(); advance();
+    });
+  }
+  // 새 단지 시작 안내: 단지 이름·환경·보스·새로 면접 풀에 들어온 직원·각성 소식
+  function showStageIntro() {
+    const P = M.campPos(G); if (!P) { beginDraft(); return; }
+    const st = P.st, nu = (st.units || []).filter(k => UNITS[k]);
+    const bn = (t) => ENEMIES[t] ? ENEMIES[t].name : '?';
+    const aw = P.gi === M.AWAKEN_GI[0] ? '2차 패시브' : P.gi === M.AWAKEN_GI[1] ? '3차 강화 스킬' : '';
+    openModal(`
+      <div class="title-art">${st.emoji}</div>
+      <h2 class="center">${P.reg.name} ${st.homes}세대${P.cycle ? ' ♾️' : ''}</h2>
+      <p class="sub center"><b>${st.name}</b> — ${st.desc || ''}</p>
+      <div class="kv"><span>기간</span><b>${M.STAGE_DAYS}일</b><span>5일차 중간 보스</span><b>${bn(st.mini.type)}</b><span>${M.STAGE_DAYS}일차 최종 보스</span><b>${bn(st.boss)}</b>
+        ${P.env ? `<span>단지 환경</span><b>${P.env.emoji} ${st.env.name}</b>` : ''}</div>
+      ${aw ? `<p class="sub center">✨ <b>직원 각성</b> — 기존 직원에게 <b>${aw}</b>가 열렸어요! (직원을 눌러 확인)</p>` : ''}
+      ${nu.length && (P.gi > 0 || P.cycle === 0) ? `<p class="sub center">🆕 <b>${P.gi === 0 ? '면접에 나오는 직원' : '새로 면접에 나오는 직원'}</b></p>
+      <div class="newUnits">${nu.map(k => `<div class="nu">${pImg(k, 'pt')}<b>${UNITS[k].name}</b><small>${UNITS[k].skill}</small></div>`).join('')}</div>` : ''}
+      <div class="row"><button class="btn go" id="mIntro">근무 시작 ▶</button></div>`);
+    $('mIntro').onclick = () => { sfx('click'); closeModal(); beginDraft(); };
+  }
+  // 강원 정복 엔딩 + 다음 지역 / 무한 도전
+  function showCampEnding(P) {
+    store.set('mw_wins', String(wins() + 1));
+    if (G.day > best()) store.set('mw_best', String(G.day));
+    const nr = M.REGIONS[P.reg.id === M.REGIONS[G.camp.r].id ? G.camp.r + 1 : 99];
+    const render = () => {
+      openModal(`
+        <div class="title-art">🎉🏔️🎉</div>
+        <h2 class="center">${P.reg.name} 정복!</h2>
+        <p class="sub center">100~500세대 모두 클리어! 소형 빌라단지부터 강원 대장 단지까지, 5개 단지의 평화를 지켜냈어요. 최고의 관리소장님입니다! 🎖️</p>
+        <div class="kv"><span>처리한 민원</span><b>${G.stats.kills}건</b><span>놓친 민원</span><b>${G.stats.leaked}건</b>
+          <span>채용 횟수</span><b>${G.stats.hires}회</b><span>남은 평판</span><b>${G.rep}</b></div>
+        <div class="nextRegion">${nr ? `${nr.emoji} <b>${nr.name} ${nr.stages[0].homes}~${nr.stages[nr.stages.length - 1].homes}세대</b> ${nr.open ? '' : '🔒 <b>곧 오픈!</b> 조금만 기다려 주세요'}` : ''}</div>
+        <div class="row">
+          ${nr && nr.open ? '<button class="btn go" id="mNextReg">🌾 다음 지역으로 ▶</button>' : `<button class="btn" disabled>${nr ? nr.emoji + ' ' + nr.name + ' (곧 오픈)' : ''}</button>`}
+          <button class="btn go" id="mEndless">♾️ 무한 도전 (강원 순환)</button>
+          <button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mAgain">처음부터 다시</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
+      store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
+      $('mJournal').onclick = () => window.MWX && MWX.showJournal(G, 'win', render);
+      $('mEndless').onclick = () => { G.endless = true; closeModal(); showStageClear(P); };
+      const nb = $('mNextReg'); if (nb) nb.onclick = () => { G.camp.r++; G.day = 0; closeModal(); advance(); };
+      $('mAgain').onclick = () => startRun();
+      $('mTitle').onclick = () => { sfx('click'); goTitle(); };
+    };
+    sfx('win'); render();
+  }
 
   function showVictory() {
     store.set('mw_wins', String(wins() + 1));
@@ -507,6 +581,12 @@
   };
   $('bPause').onclick = () => togglePause();
   $('bHome').onclick = () => { sfx('click'); askQuit(); };
+  function campFc() {
+    const P = M.campPos(G);
+    if (!P) return G.day % 3 === 0 ? ' · <b>⚠️ 보스 등장</b>' : '';
+    const bn = (t) => ENEMIES[t] ? ENEMIES[t].name : '';
+    return (P.isFinal ? ` · <b>⚠️ 최종 보스: ${bn(P.st.boss)}</b>` : P.isMini ? ` · <b>⚠️ 중간 보스: ${bn(P.st.mini.type)}</b>` : '') + (P.env ? ` · <b>${P.env.emoji} ${P.env.name}</b>` : '');
+  }
   function showHelp(back) {
     openModal(`<h2>❓ 게임 방법</h2><div class="sub">
       <b>1. 채용</b> 매일 아침 이력서 3장 중 한 명을 뽑아요. 같은 직원이 또 오면 <b>승진(★)</b>해서 강해져요.<br>
@@ -516,7 +596,7 @@
       <b>5. 골드</b> 💰로 이력서를 새로 보거나(2), 추가 면접(3), 간식(4: 이번 전투 공격력 +15%), <b>🪑 자리 +1</b>(배치 인원 늘리기), <b>🛠 현장 강화</b>(팀 전체 공격·체력 +5%/단계), <b>🎁 비품 구매</b>(12💰, 무작위 비품 1개)를 할 수 있어요. 배치 인원은 이틀마다 자동으로도 1명씩 늘고, 비품 '책상 한 줄 추가'로도 늘어요(최대 9명).<br>
       <b>⏸ 일시정지 · 🏠 타이틀</b> 전투 중에는 화면 위 <b>⏸</b>로 멈추고, <b>🏠</b>로 언제든 타이틀에 돌아갈 수 있어요. 결과 화면에서도 <b>🏠 타이틀</b>을 누르면 페이지를 새로고침하지 않고 오늘의 당직을 다시 도전할 수 있어요.<br>
       <b>📱 팁</b> 폰을 <b>가로로</b> 돌리면 판이 더 크게 보여요.<br>
-      <b>6. 목표</b> ${M.FINAL_DAY}일간 버티고 3일마다 나오는 <b>보스</b>를 막으세요. 마지막은 입주자대표회의!</div>
+      <b>6. 캠페인</b> <b>강원 100→500세대</b> 5개 단지를 차례로 지켜요. 한 단지는 <b>10일</b>: 5일차 중간 보스, 10일차 최종 보스! 단지를 깨면 평판이 회복되고 <b>특전 3택1</b>을 받아요. 직원·골드·자리는 다음 단지로 <b>그대로 이어지고</b>, 단지가 커질수록 새 직원이 면접에 나오며 기존 직원도 <b>각성</b>(200세대·400세대)해요.</div>
       <div class="row"><button class="btn go" id="mHelpOk">알겠어요</button></div>`);
     $('mHelpOk').onclick = () => { if (back) back(); else closeModal(); };
   }
@@ -533,7 +613,7 @@
   function refresh() {
     if (!G) return;
     const prep = G.phase === 'prep';
-    $('hDay').textContent = side ? (side.kind === 'raid' ? `🏛️ ${B && B.stage ? B.stage + '단계 레이드' : '연합 레이드'}` : '🤝 합동 근무') : G.dailySeed ? `📅 ${G.day}/${M.FINAL_DAY}일차` : G.endless ? `${G.day}일차 ♾️ ${M.stageForDay(G.day)}단계` : `${G.day}/${M.FINAL_DAY}일차`;
+    $('hDay').textContent = side ? (side.kind === 'raid' ? `🏛️ ${B && B.stage ? B.stage + '단계 레이드' : '연합 레이드'}` : '🤝 합동 근무') : G.dailySeed ? `📅 ${G.day}/${M.FINAL_DAY}일차` : G.camp ? M.campLabel(G) : G.endless ? `${G.day}일차 ♾️ ${M.stageForDay(G.day)}단계` : `${G.day}/${M.FINAL_DAY}일차`;
     $('hGold').textContent = G.gold;
     const rep = B && G.phase === 'battle' ? Math.max(0, B.rep) : G.rep;
     if (side) {   // 합동 근무·레이드: 평판 대신 모드에 맞는 표시
@@ -576,6 +656,7 @@
         체력 ${Math.round(d.hp * m)} · 공격 ${(d.atk * m).toFixed(1)} · 사거리 ${d.range}<br>
         <span class="k">${d.skill}</span>: ${d.desc}<br>
         ${(u.inherit || []).map(k => `<span class="k">+ ${UNITS[k].skill}</span> (${UNITS[k].name}): ${UNITS[k].desc}<br>`).join('')}
+        ${G.camp ? M.awakenInfo(G, u.key).map(a => a.on ? `<span class="k aw">✨ 각성${a.tier}차 ${a.name}</span>: ${a.desc}<br>` : `<span class="aw off">🔒 ${a.homes}세대 각성: ${a.name}</span><br>`).join('') : ''}
         <button class="mini" id="iBench">${u.pos ? '⬇ 대기석으로' : ''}</button>
         <button class="mini" id="iMerge">🧬 합성</button>
         <button class="mini" id="iSell">퇴사 (+${1 + u.star + 2 * (u.grade || 0)}💰)</button>`;
@@ -591,7 +672,7 @@
     // 예보
     if (G.wave && (prep || G.phase === 'draft')) {
       const sm = M.waveSummary(G.wave).map(s => `${eImg(s.type, 'pe')}${ENEMIES[s.type].name} ×${s.n}`).join(' · ');
-      $('forecast').innerHTML = `<b>📋 오늘의 민원 예보</b> ${sm}${G.day % 3 === 0 ? ' · <b>⚠️ 보스 등장</b>' : ''}`;
+      $('forecast').innerHTML = `<b>📋 오늘의 민원 예보</b> ${sm}${campFc()}`;
     } else if (G.phase === 'battle' && B) {
       $('forecast').innerHTML = `<b>📋 진행</b> 처리 ${B.kills}건 · 남은 민원 ${B.enemies.length + B.queue.length}건 · 놓침 ${B.leaked}건`;
     }

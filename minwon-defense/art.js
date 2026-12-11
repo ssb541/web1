@@ -34,7 +34,7 @@
   const SPR_K = 76 / 118;   // 원본 캐릭터 118px → 게임 76px (모든 스프라이트 공통 배율)
   const SPR_IDS = {
     staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
-    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog'],   // boss_dog*·dog 도 파일이 없으면 절차적 그림으로 대체
+    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog', 'boss_kids', 'boss_kids_tamed'],   // boss_dog*·dog·boss_kids* 도 파일이 없으면 절차적 그림으로 대체
   };
   const SPR = { staff: {}, enemies: {} };
   const SPR_META = new WeakMap();
@@ -128,8 +128,9 @@
     const m = SPR_META.get(img) || { top: 0, bottom: img.naturalHeight };
     return (m.bottom - m.top) * SPR_K;
   }
+  function sprKey(type, tamed) { return type === 'bossdog' ? (tamed ? 'boss_dog_tamed' : 'boss_dog') : type === 'boss_kids' ? (tamed ? 'boss_kids_tamed' : 'boss_kids') : type; }
   function enemyH(type, tamed) {
-    const key = type === 'bossdog' ? (tamed ? 'boss_dog_tamed' : 'boss_dog') : type;   // raid 는 raid.png
+    const key = sprKey(type, tamed);   // raid 는 raid.png
     return sprH('enemies', key) || (H50[type] || 85) * 0.8;
   }
 
@@ -683,12 +684,30 @@
     dogArt(c, t, tamed ? -62 : -66 - Math.sin(t * 9) * 3, 24, 1.05, tamed ? { tamed: true } : { run: !(st && st.moving === false) });
   };
 
+  // 쿵쿵따 뛰어노는 아이들 (100세대 최종 보스): 세 아이가 번갈아 쿵쿵 뜁니다. 갱생하면 얌전히 손잡고 걸어요
+  ENEMY_ART.boss_kids = (c, t, st) => {
+    const tamed = !!(st && st.tamed), mv = !(st && st.moving === false) && !tamed;
+    const kids = [[-26, '#ff7a7a', '#5a3b2a', 0], [2, '#ffd23f', '#2b2540', 2.1], [30, '#6fd3ff', '#8a5a30', 4.2]];
+    kids.forEach(([x, shirt, hair, ph], i) => {
+      const jump = tamed ? 0 : Math.abs(Math.sin(t * (mv ? 7 : 4) + ph)) * 16, y = 26 - jump, sq = tamed ? 0 : 1 - jump / 90;
+      E(c, x, 30, 11 - jump * 0.25, 3.4, 'rgba(0,0,0,.22)', 0);
+      R(c, x - 6, y - 4, 4.5, 14 * sq + 4, 2, '#4d4a7a', 2); R(c, x + 2, y - 4, 4.5, 14 * sq + 4, 2, '#4d4a7a', 2);   // 다리
+      R(c, x - 9, y - 22, 18, 20, 6, shirt, 2.4);                                                                    // 몸
+      const a = tamed ? 0.2 : Math.sin(t * 7 + ph) * 0.9;                                                            // 팔: 쿵쿵 위아래
+      R(c, x - 14, y - 22 - a * 6, 5, 12, 2.5, '#f6c9a8', 2); R(c, x + 9, y - 22 + a * 6, 5, 12, 2.5, '#f6c9a8', 2);
+      C(c, x, y - 32, 10, '#f6c9a8', 2.4); dome(c, x, y - 34, 10.5, hair, 2.4);
+      if (tamed) { C(c, x - 3.4, y - 32, 1.2, '#2b2540', 0); C(c, x + 3.4, y - 32, 1.2, '#2b2540', 0); line(c, x - 3, y - 27, x + 3, y - 27, 1.3); }
+      else { C(c, x - 3.4, y - 32, 1.5, '#2b2540', 0); C(c, x + 3.4, y - 32, 1.5, '#2b2540', 0); E(c, x, y - 26.5, 3.4, 2.4 + jump * 0.05, '#a02838', 1.4); }
+      if (!tamed && jump > 9 && i === 1) { c.globalAlpha = 0.8; ['쿵', '쿵', '따'].forEach((w, k) => { c.fillStyle = '#ffb36b'; c.font = 'bold 11px sans-serif'; c.fillText(w, x - 22 + k * 15, y - 50 - k * 4); }); c.globalAlpha = 1; }
+    });
+  };
+
   function enemy(c, type, x, y, size, t, st) {
     st = st || {};
-    const key = type === 'bossdog' ? ((st.tamed ? 'boss_dog_tamed' : 'boss_dog')) : type;   // 'raid' 는 raid.png 사용, 개 아줌마는 boss_dog(.png)·boss_dog_tamed(.png) 가 있으면 그걸 사용
+    const key = sprKey(type, st.tamed);   // 'raid' 는 raid.png 사용, 개 아줌마·아이들은 boss_dog*/boss_kids*(.png)가 있으면 그걸 사용
     const art = type === 'raid' ? 'boss3' : type;      // 스프라이트가 없을 때 쓸 절차적 그림
     const f = ENEMY_ART[art]; if (!f) return;
-    const boss = type === 'boss1' || type === 'boss2' || type === 'boss3' || type === 'raid' || type === 'bossdog';
+    const boss = type === 'boss1' || type === 'boss2' || type === 'boss3' || type === 'raid' || type === 'bossdog' || type === 'boss_kids';
     const sc = size / 50;
     const moving = st.moving !== false;
     const ph = t * 7 + (st.seed || 0);
@@ -701,7 +720,7 @@
     c.rotate(sway);
     c.scale(sc * (1 + (st.squash || 0) * 0.16 + land), sc * (1 - (st.squash || 0) * 0.12 - land));
     const img = spr('enemies', key);
-    if (!boss || (type === 'bossdog' && !img)) E(c, 0, 38, st.tamed ? 20 : 26, 5, 'rgba(0,0,0,.25)', 0);
+    if (!boss || ((type === 'bossdog' || type === 'boss_kids') && !img)) E(c, 0, 38, st.tamed ? 20 : 26, 5, 'rgba(0,0,0,.25)', 0);
     if (img) {
       drawSpr(c, img, boss ? 41 : 38);
       if (st.flash) drawSprFlash(c, img, boss ? 41 : 38);
@@ -790,8 +809,8 @@
   }
 
   // 크기 통일: 직원(약 91 단위 높이)과 일반 민원인을 1:1로, 꼬마는 살짝 작게, 보스는 더 크게
-  const H50 = { dog: 60, bossdog: 100, noise: 85, parcel: 86, parking: 83, leak: 84, drip: 84, call: 85, drunk: 98, rider: 85, smoker: 85, boss1: 100, boss2: 92, boss3: 92, raid: 92 };
-  const PERSON_H = 91, REL = { dog: 0.55, bossdog: 1.4, tamed: 1.15, drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };   // dog: 직원 키의 약 절반(40~45px)
+  const H50 = { dog: 60, boss_kids: 95, bossdog: 100, noise: 85, parcel: 86, parking: 83, leak: 84, drip: 84, call: 85, drunk: 98, rider: 85, smoker: 85, boss1: 100, boss2: 92, boss3: 92, raid: 92 };
+  const PERSON_H = 91, REL = { dog: 0.55, boss_kids: 1.35, bossdog: 1.4, tamed: 1.15, drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };   // dog: 직원 키의 약 절반(40~45px)
   function enemySize(type, rel) { return 50 * PERSON_H * (rel || REL[type] || 1) / (H50[type] || 85); }   // enemy(size) 인자값
   root.ART = {
     person, enemy, enemySize, enemyH, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
