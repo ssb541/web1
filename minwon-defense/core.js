@@ -129,7 +129,7 @@
   const LEGEND = { '현장': '고급 기능장', '사무': '수석 주임', '베테랑': '전설의 반장', '신입': '사내 천재' };
   const legendTitle = (key) => LEGEND[UNITS[key].tags[0]] || '명장';
   const gradeName = (key, g) => g >= 3 ? legendTitle(key) : GRADES[g || 0].n;
-  const unitName = (key, g) => (g ? gradeName(key, g) + ' ' : '') + UNITS[key].name;
+  const unitName = (key, g, star) => (g ? gradeName(key, g) + ' ' : '') + (star >= 4 ? starName(key, star) : UNITS[key].name);
 
   // 전투 중 이동 속도(px/초)
   const MOVE = { guard: 78, cleaner: 90, fix: 82, rookie: 108, accountant: 70, counselor: 76, safety: 76, elec: 88, manager: 70, gardener: 80, plumber: 84, patrol: 94, welder: 82, it: 72, purifier: 72, broadcaster: 74 };
@@ -356,18 +356,36 @@
   }
 
   function canHire(G, key) {
-    if (G.roster.some(u => u.key === key && u.star < 3)) return true;   // 승진 가능
+    if (G.roster.some(u => u.key === key && u.star === 1)) return true;   // 바로 합쳐져 진화
     return G.roster.length < rosterCap(G);
   }
+  // 같은 직원·같은 ★ 둘이 모이면 자동으로 한 단계 진화 (연쇄 가능)
+  function evolvePair(G, a, b) {
+    const pos = (b.pos || a.pos) ? Object.assign({}, b.pos || a.pos) : null;
+    G.roster = G.roster.filter(x => x !== a && x !== b);
+    const inh = []; [a, b].forEach(p => (p.inherit || []).forEach(k => { if (k !== a.key && !inh.includes(k)) inh.push(k); }));
+    const u = { id: G.nextId++, key: a.key, star: a.star + 1, grade: Math.max(a.grade || 0, b.grade || 0), inherit: inh, pos: null };
+    G.roster.push(u); if (pos) u.pos = pos;
+    G.stats.evos = (G.stats.evos || 0) + 1;
+    return u;
+  }
+  function autoEvolve(G, u) {
+    for (;;) {
+      if (u.star >= STAR_MAX) return u;
+      const o = G.roster.find(x => x !== u && x.key === u.key && x.star === u.star);
+      if (!o) return u;
+      u = evolvePair(G, o.pos && !u.pos ? o : u, o.pos && !u.pos ? u : o);
+    }
+  }
   function hire(G, key) {
-    const ex = G.roster.filter(u => u.key === key && u.star < 3).sort((a, b) => a.star - b.star)[0];
+    const pair = G.roster.some(u => u.key === key && u.star === 1);
+    if (!pair && G.roster.length >= rosterCap(G)) return { ok: false };
     G.stats.hires++;
-    if (ex) { ex.star++; return { ok: true, merged: ex }; }
-    if (G.roster.length >= rosterCap(G)) return { ok: false };
-    const u = { id: G.nextId++, key, star: 1, grade: 0, pos: null };
+    let u = { id: G.nextId++, key, star: 1, grade: 0, pos: null };
     G.roster.push(u);
-    if (boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
-    return { ok: true, unit: u };
+    u = autoEvolve(G, u);
+    if (!u.pos && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
+    return u.star > 1 ? { ok: true, merged: u } : { ok: true, unit: u };
   }
   function sell(G, id) {
     const i = G.roster.findIndex(u => u.id === id);
@@ -379,12 +397,17 @@
   function mergeCheck(G, aId, bId) {
     const a = G.roster.find(u => u.id === aId), b = G.roster.find(u => u.id === bId);
     if (!a || !b || a.id === b.id) return { ok: false, why: '합성할 직원 두 명을 골라 주세요' };
+    if (a.key === b.key && a.star === b.star) {
+      if (a.star >= STAR_MAX) return { ok: false, why: '이미 최고 진화(★5)예요' };
+      return { ok: true, a, b, mode: 'star' };
+    }
     if ((a.grade || 0) >= 3 && (b.grade || 0) >= 3) return { ok: false, why: '둘 다 이미 최고 등급이에요' };
     return { ok: true, a, b };
   }
   // 후보 카드와 확률. 카드마다 따로 뽑고, 성공한 카드 중 하나를 고를 수 있어요.
   function mergeCards(G, aId, bId) {
     const c = mergeCheck(G, aId, bId); if (!c.ok) return c;
+    if (c.mode === 'star') return { ok: true, mode: 'star', a: c.a, b: c.b, to: c.a.star + 1, syn: { lost: [] } };
     const g = Math.max(c.a.grade || 0, c.b.grade || 0);
     const P = [[.80, .20, .01], [.60, .12, .01], [.40, .02, 0]][g] || [0, 0, 0];   // g+1, g+2, 명장
     const cards = [];
@@ -411,6 +434,13 @@
     const star = Math.max(m.a.star, m.b.star);
     const fail = { grade: m.g, p: 1, hit: true, fail: true, key: (m.a.grade || 0) >= (m.b.grade || 0) ? m.a.key : m.b.key };
     return { ok: true, rolls, fail, star, a: m.a, b: m.b };
+  }
+  // ★ 확정 진화 (같은 직원 + 같은 ★)
+  function mergeStar(G, aId, bId) {
+    const c = mergeCheck(G, aId, bId); if (!c.ok || c.mode !== 'star') return null;
+    const u = autoEvolve(G, evolvePair(G, c.a, c.b));
+    G.stats.merges = (G.stats.merges || 0) + 1;
+    return u;
   }
   function mergeApply(G, aId, bId, pick, star) {
     const a = G.roster.find(u => u.id === aId), b = G.roster.find(u => u.id === bId);
@@ -462,7 +492,7 @@
   function arrScore(units) {
     const fake = { roster: units.map(u => ({ key: u.key, inherit: u.inherit, pos: true })) };
     let sc = 0;
-    units.forEach(u => { sc += 10 * Math.pow(1.7, u.star - 1) * GRADES[u.grade || 0].m * (1 + 0.12 * (UNITS[u.key].rar - 1)); });
+    units.forEach(u => { sc += 10 * starMul(u.star) * GRADES[u.grade || 0].m * (1 + 0.12 * (UNITS[u.key].rar - 1)); });
     synergyInfo(fake).forEach(x => { sc += 14 * x.lv + (x.lv < x.th.length && x.n > 0 ? 2.5 * Math.min(1, x.n / x.th[x.lv]) : 0); });
     comboInfo(fake).forEach(c => { sc += c.on ? 30 : (c.n >= 2 ? 5 * c.n : 0); });
     return sc;
@@ -540,6 +570,145 @@
   /* ---------- 전투 시뮬레이션 ---------- */
   // 합성으로 물려받은 능력까지 포함해 이 스킬을 가졌는지
   const hasSk = (u, k) => u.key === k || (u.inherit && u.inherit.includes(k)) || (u.has && u.has.includes(k));
+  /* ---------- ★1~★5 진화 ---------- */
+  // 같은 직원 둘을 합치면 100% 확정으로 한 단계 진화합니다 (★1+★1→★2 … ★4+★4→★5)
+  const STAR_MAX = 5, EVO_DMG = 0.5;   // 진화 전용 스킬의 위력 보정 (밸런스 조절용)
+  const STAR_MUL = [0, 1, 1.7, 2.9, 3.4, 4.2];            // 체력·공격 배율
+  const STAR_ITV = [1, 1, 1, 1, 0.92, 0.84];              // 공격 간격 (작을수록 빠름)
+  const STAR_RNG = [1, 1, 1, 1, 1.08, 1.16];              // 사거리
+  const STAR_CD = [1, 1, 1, 1, 0.92, 0.82];               // 스킬 쿨타임
+  const STAR_SK = [0, 1, 1.7, 2.9, 3.4, 4.2];             // 스킬 계수 (치유량 등)
+  const starMul = (s) => STAR_MUL[Math.max(1, Math.min(STAR_MAX, s || 1))];
+  const EVO_NAMES = {
+    guard: ['근육 경비원', '헐크 경비원'], cleaner: ['청소 대장', '청소 여신'], fix: ['강철 기사', '메카 기사'], rookie: ['열혈 인턴', '초사이언 인턴'],
+    accountant: ['황금 경리', '금화 재벌 경리'], counselor: ['자비 상담원', '천수보살 상담원'], safety: ['철벽 안전관리자', '성채 안전관리자'], elec: ['스파크 기사', '뇌제 전기기사'],
+    manager: ['결재 소장', '도장 대마왕 소장'], gardener: ['숲지기 조경사', '세계수 조경사'], plumber: ['배관 마스터', '해일 배관신'], patrol: ['빛검 순찰대원', '광검 순찰대장'],
+    welder: ['불꽃 용접공', '화염 용접왕'], it: ['해커 팀장', '코드의 신 팀장'], purifier: ['수정 정수기사', '수정 현자 정수기사'], broadcaster: ['음파 아나운서', '대음향 방송왕'],
+  };
+  const EVO_SKILL = {
+    guard: ['철벽 방어', '대지 강타'], cleaner: ['대청소 폭풍', '황금 정화'], fix: ['강철 스패너', '메카 스패너 투척'], rookie: ['열혈 연타', '초사이언 쇄도'],
+    accountant: ['금화 투척', '황금 비'], counselor: ['자비의 손', '진수천수'], safety: ['철벽 방패', '성채 방벽'], elec: ['연쇄 전격', '뇌제 강림'],
+    manager: ['결재 도장', '대결재 도장'], gardener: ['가시 덩굴', '세계수 강림'], plumber: ['고압 수류', '해일 폭발'], patrol: ['빛검 베기', '광검 난무'],
+    welder: ['용광로 불꽃', '화염 폭풍'], it: ['코드 인젝션', '시스템 다운'], purifier: ['수정 정화', '수정 대정화'], broadcaster: ['음파 충격', '대음향 방송'],
+  };
+  const starName = (key, star) => star >= 4 && EVO_NAMES[key] ? EVO_NAMES[key][Math.min(star, 5) - 4] : UNITS[key].name;
+  // ★4·★5 전용 추가 스킬 효과 (기존 스킬 발동 직후 함께 터집니다)
+  // tg: near(가장 가까운 민원 주변)/all/self/line/rand · dmg: 공격력 배수 · gap: 연타 간격(초)
+  const EVO_FX = {
+    guard: {
+      4: { tg: 'self', r: 110, dmg: 1.2, stun: 0.8, shield: 0.15, v: [{ k: 'quake', at: 'u', r: 110, col: '#ffe27a' }] },
+      5: { tg: 'all', r: 0, dmg: 3.0, stun: 2.2, knock: 40, v: [{ k: 'quake', at: 'u', r: 260, col: '#8fe86a', big: 1 }, { k: 'burst', at: 'u', r: 150, col: '#8fe86a', n: 26 }] },
+    },
+    cleaner: {
+      4: { tg: 'self', r: 150, dmg: 1.6, slow: [0.5, 3], v: [{ k: 'splash', at: 'u', r: 150, col: '#bfe9ff' }] },
+      5: { tg: 'all', r: 0, dmg: 2.4, slow: [0.4, 3], heal: 0.22, v: [{ k: 'splash', at: 'u', r: 260, col: '#ffd86b', big: 1 }, { k: 'burst', at: 'u', r: 160, col: '#ffe9a0', n: 24 }] },
+    },
+    fix: {
+      4: { tg: 'line', w: 46, dmg: 2.4, heal: 0.10, v: [{ k: 'fly', at: 'line', sym: '🔧', size: 34, col: '#ffd1a0' }] },
+      5: { tg: 'line', w: 62, dmg: 5.5, heal: 0.18, knock: 30, v: [{ k: 'fly', at: 'line', sym: '🔧', size: 64, col: '#ff9a4d', big: 1 }] },
+    },
+    rookie: {
+      4: { tg: 'rand', n: 5, dmg: 1.2, gap: 0.08, v: [{ k: 'bolt', at: 'e', col: '#fff3a0' }] },
+      5: { tg: 'rand', n: 12, dmg: 1.6, gap: 0.06, v: [{ k: 'bolt', at: 'e', col: '#ffd23f' }, { k: 'burst', at: 'e', r: 40, col: '#ffd23f', n: 8 }] },
+    },
+    accountant: {
+      4: { tg: 'rand', n: 4, dmg: 1.4, gap: 0.1, buff: 4, v: [{ k: 'rain', at: 'e', sym: '🪙', col: '#ffd23f' }] },
+      5: { tg: 'all', r: 0, dmg: 2.6, buff: 7, v: [{ k: 'rain', at: 'all', sym: '🪙', col: '#ffd23f', n: 36 }, { k: 'burst', at: 'e', r: 36, col: '#ffe08a', n: 8 }] },
+    },
+    counselor: {
+      4: { tg: 'near', r: 150, dmg: 1.8, stun: 1.0, v: [{ k: 'palms', at: 'c', r: 120, n: 5 }] },
+      5: { tg: 'all', r: 0, dmg: 4.0, stun: 2.4, knock: 36, heal: 0.12, v: [{ k: 'palms', at: 'all', r: 0, n: 22, big: 1 }, { k: 'burst', at: 'e', r: 40, col: '#ffd23f', n: 10 }] },
+    },
+    safety: {
+      4: { tg: 'self', r: 130, dmg: 0.8, shield: 0.25, v: [{ k: 'quake', at: 'u', r: 130, col: '#cfeeff' }] },
+      5: { tg: 'all', r: 0, dmg: 1.6, shield: 0.45, stun: 1.4, v: [{ k: 'quake', at: 'u', r: 240, col: '#9fd8ff', big: 1 }, { k: 'rain', at: 'allies', sym: '🛡️', col: '#9fd8ff', n: 8 }] },
+    },
+    elec: {
+      4: { tg: 'rand', n: 5, dmg: 1.4, gap: 0.09, stun: 0.6, v: [{ k: 'bolt', at: 'e', col: '#9be7ff' }, { k: 'column', at: 'e', col: '#9be7ff' }] },
+      5: { tg: 'all', r: 0, dmg: 3.4, stun: 1.8, v: [{ k: 'column', at: 'e', col: '#fff3a0', big: 1 }, { k: 'burst', at: 'e', r: 46, col: '#9be7ff', n: 10 }] },
+    },
+    manager: {
+      4: { tg: 'all', r: 0, dmg: 1.4, stun: 0.8, v: [{ k: 'rain', at: 'all', sym: '🔴', col: '#ff6b6b', n: 14 }] },
+      5: { tg: 'all', r: 0, dmg: 3.2, stun: 1.6, mark: 6, v: [{ k: 'rain', at: 'all', sym: '🔴', col: '#ff6b6b', n: 30, big: 1 }, { k: 'quake', at: 'u', r: 220, col: '#ff6b6b' }] },
+    },
+    gardener: {
+      4: { tg: 'near', r: 140, dmg: 1.8, stun: 1.6, v: [{ k: 'rain', at: 'c', sym: '🌿', col: '#7fd35a', n: 10 }, { k: 'quake', at: 'c', r: 120, col: '#7fd35a' }] },
+      5: { tg: 'all', r: 0, dmg: 3.0, stun: 2.4, heal: 0.10, v: [{ k: 'rain', at: 'all', sym: '🍃', col: '#7fd35a', n: 34, big: 1 }, { k: 'quake', at: 'u', r: 240, col: '#7fd35a' }] },
+    },
+    plumber: {
+      4: { tg: 'line', w: 52, dmg: 2.4, slow: [0.5, 3], knock: 24, v: [{ k: 'fly', at: 'line', sym: '💧', size: 36, col: '#9fdcff' }, { k: 'splash', at: 'c', r: 90, col: '#9fdcff' }] },
+      5: { tg: 'all', r: 0, dmg: 3.4, slow: [0.35, 3.5], knock: 60, v: [{ k: 'splash', at: 'all', r: 120, col: '#5ec8ff', big: 1 }, { k: 'fly', at: 'line', sym: '🌊', size: 70, col: '#5ec8ff' }] },
+    },
+    patrol: {
+      4: { tg: 'near', r: 150, dmg: 2.2, mark: 5, v: [{ k: 'lsword', at: 'c', r: 110, col: '#fff3a0' }] },
+      5: { tg: 'rand', n: 9, dmg: 1.9, gap: 0.07, mark: 6, v: [{ k: 'lsword', at: 'e', r: 90, col: '#fff3a0' }, { k: 'burst', at: 'e', r: 36, col: '#fff3a0', n: 8 }] },
+    },
+    welder: {
+      4: { tg: 'self', r: 150, dmg: 2.0, burn: 0.5, v: [{ k: 'burst', at: 'u', r: 150, col: '#ff9a3d', n: 24 }] },
+      5: { tg: 'all', r: 0, dmg: 3.4, burn: 0.8, v: [{ k: 'burst', at: 'all', r: 70, col: '#ff6b2d', n: 14, big: 1 }, { k: 'quake', at: 'u', r: 200, col: '#ff9a3d' }] },
+    },
+    it: {
+      4: { tg: 'rand', n: 4, dmg: 1.6, gap: 0.1, stun: 1.2, v: [{ k: 'rain', at: 'e', sym: '0️⃣', col: '#7af0a8' }, { k: 'bolt', at: 'e', col: '#7af0a8' }] },
+      5: { tg: 'all', r: 0, dmg: 3.0, stun: 2.6, v: [{ k: 'rain', at: 'all', sym: '1️⃣', col: '#7af0a8', n: 40, big: 1 }, { k: 'quake', at: 'u', r: 220, col: '#7af0a8' }] },
+    },
+    purifier: {
+      4: { tg: 'near', r: 130, dmg: 1.6, heal: 0.10, v: [{ k: 'burst', at: 'c', r: 110, col: '#bfeaff', n: 18 }, { k: 'rain', at: 'allies', sym: '💎', col: '#bfeaff', n: 6 }] },
+      5: { tg: 'all', r: 0, dmg: 2.6, heal: 0.30, shield: 0.2, v: [{ k: 'rain', at: 'all', sym: '💎', col: '#bfeaff', n: 30, big: 1 }, { k: 'splash', at: 'u', r: 240, col: '#8fe0ff' }] },
+    },
+    broadcaster: {
+      4: { tg: 'all', r: 0, dmg: 1.0, slow: [0.5, 3], v: [{ k: 'quake', at: 'u', r: 200, col: '#e0b3ff' }] },
+      5: { tg: 'all', r: 0, dmg: 2.4, slow: [0.35, 4], stun: 1.2, knock: 40, v: [{ k: 'quake', at: 'u', r: 320, col: '#e0b3ff', big: 1 }, { k: 'quake', at: 'u', r: 220, col: '#fff' }] },
+    },
+  };
+  // 예약 실행 (연타·시간차 이펙트용)
+  function sched(B, delay, fn) { (B.sched = B.sched || []).push({ at: B.t + delay, fn }); }
+  function evoCast(B, u, tier) {
+    const f = EVO_FX[u.key] && EVO_FX[u.key][tier]; if (!f) return;
+    const E = alive(B.enemies).filter(e => e.x <= SEE_X), A = alive(B.units);
+    const name = EVO_SKILL[u.key][tier - 4], col = elCol(u.key);
+    B.cutins = B.cutins || []; B.cutins.push({ u, text: name, col, t: 0, dur: 1.1, tier });
+    u.jump = 0.4;
+    vfx(B, { k: 'ring', x: u.x, y: u.y + 30, r0: 14, r1: tier === 5 ? 150 : 100, col: tier === 5 ? '#ffd23f' : col, dur: .65, fill: true });
+    let hit = [];
+    if (f.tg === 'all') hit = E.slice();
+    else if (f.tg === 'self') hit = E.filter(e => Math.hypot(e.x - u.x, e.y - u.y) <= f.r);
+    else if (f.tg === 'near') { const c = E.slice().sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0]; if (c) hit = E.filter(e => Math.hypot(e.x - c.x, e.y - c.y) <= f.r); }
+    else if (f.tg === 'line') hit = E.filter(e => e.x >= u.x - 10 && Math.abs(e.y - u.y) <= (f.w || 50));
+    else if (f.tg === 'rand') { for (let i = 0; i < f.n && E.length; i++) hit.push(E[Math.floor(rnd() * E.length)]); }
+    const apply = (e) => {
+      if (e.dead) return;
+      if (f.dmg) hitEnemy(B, e, u.atk * f.dmg * EVO_DMG, u, true);
+      if (e.dead) return;
+      if (f.stun) e.stunT = Math.max(e.stunT, f.stun * 0.6);
+      if (f.slow) { e.slow = Math.min(e.slow, f.slow[0]); e.slowT = Math.max(e.slowT, f.slow[1]); }
+      if (f.knock) { e.x = Math.min(SEE_X, e.x + f.knock); e.nudge = 8; e.nudgeT = 0.2; e.nudgeDir = 1; }
+      if (f.burn) { e.burnT = 4; e.burnD = Math.max(e.burnD || 0, u.atk * f.burn); }
+      if (f.mark) e.markT = Math.max(e.markT, f.mark);
+    };
+    // 시각 효과
+    const cen = hit.length ? { x: hit.reduce((a, e) => a + e.x, 0) / hit.length, y: hit.reduce((a, e) => a + e.y, 0) / hit.length } : { x: u.x + 120, y: u.y };
+    (f.v || []).forEach(v => {
+      if (v.at === 'u') vfx(B, Object.assign({ dur: .8, x: u.x, y: u.y + 10 }, v));
+      else if (v.at === 'c') vfx(B, Object.assign({ dur: .8, x: cen.x, y: cen.y }, v));
+      else if (v.at === 'all') vfx(B, Object.assign({ dur: 1.0, x: cen.x, y: cen.y, w: 420 }, v));
+      else if (v.at === 'allies') A.slice(0, 6).forEach(a => vfx(B, Object.assign({ dur: .9, x: a.x, y: a.y }, v)));
+      else if (v.at === 'line') vfx(B, Object.assign({ dur: .7, x1: u.x, y1: u.y - 10, x2: Math.min(SEE_X + 20, u.x + 520), y2: u.y - 10 }, v));
+    });
+    hit.forEach((e, i) => {
+      const run = () => {
+        if (e.dead) return;
+        (f.v || []).forEach(v => { if (v.at !== 'e') return; if (v.k === 'bolt') bolt(B, u.x, u.y - 14, e.x, e.y - 8, v.col); else vfx(B, Object.assign({ dur: .5, x: e.x, y: e.y }, v)); });
+        apply(e);
+      };
+      if (f.gap) sched(B, i * f.gap, run); else run();
+    });
+    if (f.heal) A.forEach(a => { const h = a.maxHp * f.heal; a.hp = Math.min(a.maxHp, a.hp + h); addFx(B, a.x, a.y - 45, '+' + Math.round(h), '#9dffb0'); vfx(B, { k: 'heal', x: a.x, y: a.y, dur: .9 }); });
+    if (f.shield) A.forEach(a => { a.shield = Math.max(a.shield, a.maxHp * f.shield); a.shieldT = Math.max(a.shieldT, 6); });
+    if (f.buff) A.forEach(a => { a.buffT = Math.max(a.buffT, f.buff); });
+    B.shake = Math.max(B.shake, tier === 5 ? 0.9 : 0.45);
+    if (tier === 5) B.banners.push({ text: '🌟 ' + name + '!', sub: starName(u.key, u.star), t: 0, dur: 1.4 });
+  }
+
   function createBattle(G, opts) {
     opts = opts || {};
     const mods = calcMods(G);
@@ -552,16 +721,16 @@
       regenT: 5, log: [], quip: [], hadBoss: false,
     };
     boardUnits(G).concat(opts.allies || []).forEach(ru => {
-      const d = UNITS[ru.key], gm = GRADES[ru.grade || 0].m, m = Math.pow(1.7, ru.star - 1) * gm;
+      const d = UNITS[ru.key], gm = GRADES[ru.grade || 0].m, m = starMul(ru.star) * gm;
       const hp = d.hp * m * (1 + mods.hp);
       const u = {
         id: ru.id, key: ru.key, star: ru.star, grade: ru.grade || 0,
         x: ru.pos.x, y: ru.pos.y, hx: ru.pos.x, hy: ru.pos.y, mv: MOVE[ru.key], face: 1, moving: false,
         hp, maxHp: hp,
         atk: d.atk * m * (1 + mods.atk + (hasSk(ru, 'manager') ? 0 : mods.aura)),
-        itv: d.itv, range: d.range * (1 + mods.range),
+        itv: d.itv * STAR_ITV[ru.star || 1], range: d.range * (1 + mods.range) * STAR_RNG[ru.star || 1],
         spdMul: 1 + mods.spd, t: rnd() * 0.4,
-        skills: [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd)), cd: 0 })),
+        skills: [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 })),
         has: [ru.key].concat(ru.inherit || []),
         crit: 0.10, ally: !!ru.ally, dmg: 0, coffeeT: 0,
         shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
@@ -603,6 +772,7 @@
     B.beams.forEach(b => b.t += dt); B.beams = B.beams.filter(b => b.t < 0.12);
     B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
     B.bubbles.forEach(b => b.t += dt); B.bubbles = B.bubbles.filter(b => b.t < b.dur);
+    if (B.cutins) { B.cutins.forEach(c => c.t += dt); B.cutins = B.cutins.filter(c => c.t < c.dur); }
     B.ghosts.forEach(g => { g.t += dt; if (g.exit) g.x += g.vx * dt * (g.t < 0.5 ? g.t / 0.5 : 1); });
     B.ghosts = B.ghosts.filter(g => g.exit ? (g.x > -80 && g.t < 12) : g.t < 0.45);
   }
@@ -634,7 +804,7 @@
   }
   function shoot(B, src, tgt, kind, dmg, spd, side) {
     const dist = Math.hypot(tgt.x - src.x, tgt.y - src.y);
-    B.proj.push({ k: kind, x1: src.x, y1: src.y - 12, x2: tgt.x, y2: tgt.y - 8, t: 0, dur: Math.max(0.12, dist / spd), src, tgt, dmg, side, spin: rnd() * 6 });
+    B.proj.push({ k: kind, x1: src.x, y1: src.y - 12, x2: tgt.x, y2: tgt.y - 8, t: 0, dur: Math.max(0.12, dist / spd), src, tgt, dmg, side, spin: rnd() * 6, star: (src && src.star) || 1 });
   }
 
   function bubble(B, u, text, col) {
@@ -694,7 +864,7 @@
     }
     B.vfx.push({ k: 'spark', x: e.x, y: e.y - 10, col: '#ffe9a8', s: (e.id * 131) % 997, dur: .42, t: 0 });
     if (d0.boss) B.shake = Math.max(B.shake, 0.6);
-    if (src) { src.kills++; if (hasSk(src, 'rookie')) src.atk += 0.7 * Math.pow(1.7, src.star - 1); }
+    if (src) { src.kills++; if (hasSk(src, 'rookie')) src.atk += 0.7 * starMul(src.star); }
     const d = d0;
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
     if (d.tame) B.enemies.forEach(o => { if (!o.dead && o.type === d.summon && (o.fromBoss || d.summon === 'dog')) killEnemy(B, o, null); });   // 개들도 얌전해져 보호자와 함께 퇴장
@@ -721,7 +891,7 @@
   function castSkill(B, u, sk) {
     const E = alive(B.enemies), A = alive(B.units);
     const near = (cx, cy, r) => E.filter(e => e.x <= SEE_X && Math.hypot(e.x - cx, e.y - cy) <= r);   // 화면에 보이는 민원만
-    const m = Math.pow(1.7, u.star - 1);
+    const m = STAR_SK[Math.max(1, Math.min(5, u.star))];
     switch (sk) {
       case 'guard': {
         if (!E.some(e => e.x < u.x + 330)) return false;
@@ -811,6 +981,9 @@
     if (B.queue.length && !B.enemies.some(e => !e.dead) && B.queue[0].t > B.t + 0.4) B.t = B.queue[0].t - 0.3;
     // 민원 접수
     while (B.queue.length && B.queue[0].t <= B.t) { const s = B.queue.shift(); spawnEnemy(B, s.type, s.row, null, false, s.hp); }
+    if (B.sched && B.sched.length) { const due = B.sched.filter(x => x.at <= B.t); if (due.length) { B.sched = B.sched.filter(x => x.at > B.t); due.forEach(x => x.fn()); } }
+    if (B.cutins) { B.cutins.forEach(c => c.t += dt); B.cutins = B.cutins.filter(c => c.t < c.dur); }
+    alive(B.units).forEach(u => { if (u.jump > 0) u.jump = Math.max(0, u.jump - dt); });
     B.stunAll = 0;
     if (B.bcT > 0) B.bcT -= dt;
     B.actCd = B.actCd.map(c => Math.max(0, c - dt));
@@ -831,7 +1004,7 @@
       if (u.coffeeT > 0) u.coffeeT -= dt;
       const sp = u.spdMul * (u.buffT > 0 ? 1.35 : 1) * (u.coffeeT > 0 ? 1.3 : 1);
       u.t -= dt * sp;
-      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) { k.cd = k.cdMax; say(B, u, k.k); B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15); vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 }); } else if (k.cd <= 0) k.cd = 0.4; });
+      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) { k.cd = k.cdMax; say(B, u, k.k); if (u.star >= 4 && k.k === u.key) evoCast(B, u, Math.min(5, u.star)); else { (B.cutins = B.cutins || []).push({ u, text: UNITS[k.k].skill, col: elCol(k.k), t: 0, dur: .9, tier: 1 }); u.jump = 0.4; } B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15); vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 }); } else if (k.cd <= 0) k.cd = 0.4; });
       if (u.dash > 0) { u.dash -= dt; if (u.dash <= 0) u.dash = 0; }
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
@@ -947,8 +1120,8 @@
       for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
         const a = arr[i], b = arr[j];
         const dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy);
-        if (dd >= 42) continue;
-        const pu = (42 - dd) / 2;
+        if (dd >= 30) continue;
+        const pu = (30 - dd) / 2;
         const nx = dd < 0.01 ? 0 : dx / dd, ny = dd < 0.01 ? (i % 2 ? 1 : -1) : dy / dd;
         const nearLine = Math.max(a.x, b.x) < SEE_X + 40 && Math.min(a.x, b.x) > SEE_X - 120;
         if (nearLine) { a.y -= ny * pu; b.y += ny * pu; a.x -= nx * pu * 0.12; b.x += nx * pu * 0.12; }
@@ -1000,8 +1173,8 @@
   /* ---------- 덱 공유 / 합동 근무 / 연합 레이드 ---------- */
   // 덱 스냅샷: [[직원키, 별, 등급, [물려받은 기술]], ...]  (배치된 직원만)
   function deckSnapshot(G) { return boardUnits(G).map(u => [u.key, u.star, u.grade || 0, (u.inherit || []).slice()]); }
-  const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.length <= 9 && d.every(r => Array.isArray(r) && UNITS[r[0]] && r[1] >= 1 && r[1] <= 3 && r[2] >= 0 && r[2] <= 3 && (r[3] || []).every(k => UNITS[k]));
-  const unitPower = (r) => { const d = UNITS[r[0]], m = Math.pow(1.7, r[1] - 1) * GRADES[r[2]].m; return (d.hp * m) * 0.04 + d.atk * m / d.itv + (r[3] || []).length * 3 + d.rar * 2; };
+  const validDeck = (d) => Array.isArray(d) && d.length > 0 && d.length <= 9 && d.every(r => Array.isArray(r) && UNITS[r[0]] && r[1] >= 1 && r[1] <= 5 && r[2] >= 0 && r[2] <= 3 && (r[3] || []).every(k => UNITS[k]));
+  const unitPower = (r) => { const d = UNITS[r[0]], m = starMul(r[1]) * GRADES[r[2]].m; return (d.hp * m) * 0.04 + d.atk * m / d.itv + (r[3] || []).length * 3 + d.rar * 2; };
   function aceUnits(snap, n) { return snap.slice().sort((a, b) => unitPower(b) - unitPower(a)).slice(0, n || 2); }
   // 스냅샷으로 임시 게임 상태를 만듭니다 (보조 전투용)
   function gameFromDeck(snap) {
@@ -1207,11 +1380,9 @@
     else if (id === 'elite') {
       const P = campPos(G), pool = unlockedKeys(G, P ? P.gi + 1 : 99).filter(k => UNITS[k].rar >= 2 || (UNLOCK_AT[k] || 0) >= (P ? P.gi + 1 : 0));
       const key = pool[Math.floor(rnd() * pool.length)] || 'guard';
-      const ex = G.roster.find(u => u.key === key && u.star < 3);
-      if (ex) { ex.star++; return { key, merged: true }; }
-      if (G.roster.length < rosterCap(G)) {
-        const u = { id: G.nextId++, key, star: 1, grade: 1, pos: null }; G.roster.push(u);
-        if (boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
+      if (G.roster.length < rosterCap(G) || G.roster.some(x => x.key === key && x.star === 1)) {
+        let u = { id: G.nextId++, key, star: 1, grade: 1, pos: null }; G.roster.push(u); u = autoEvolve(G, u);
+        if (!u.pos && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
         return { key };
       }
       G.gold += 8; return { key, full: true };
@@ -1230,7 +1401,7 @@
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
-    recomputeMaxRep, nextDay, startRun, deckSnapshot, validDeck, aceUnits, gameFromDeck, createRush, createRaid, RAID_HP, RAID_SECONDS, RAID_STAGES, raidStageInfo, stageForDay, BOOST_MAX, boostCost, buyBoost, buyRelic, RELIC_BUY_COST, relicBuyPool, unitPower, useActive, ACTIVE_CD, withStream, COMBOS, comboInfo, mergeCards, mergeRoll, mergeApply, GRADES, gradeName, unitName,
+    recomputeMaxRep, nextDay, startRun, deckSnapshot, validDeck, aceUnits, gameFromDeck, createRush, createRaid, RAID_HP, RAID_SECONDS, RAID_STAGES, raidStageInfo, stageForDay, BOOST_MAX, boostCost, buyBoost, buyRelic, RELIC_BUY_COST, relicBuyPool, unitPower, useActive, ACTIVE_CD, withStream, COMBOS, comboInfo, mergeCards, mergeRoll, mergeApply, mergeStar, autoEvolve, STAR_MAX, starMul, starName, EVO_NAMES, EVO_SKILL, EVO_FX, STAR_SK, GRADES, gradeName, unitName,
   };
   root.MW = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

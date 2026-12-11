@@ -36,7 +36,7 @@
     staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
     enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog', 'boss_kids', 'boss_kids_tamed'],   // boss_dog*·dog·boss_kids* 도 파일이 없으면 절차적 그림으로 대체
   };
-  const SPR = { staff: {}, enemies: {} };
+  const SPR = { staff: {}, enemies: {}, evo: {} };
   const SPR_META = new WeakMap();
   const SPR_FLASH = new WeakMap();
   const SPR_STATE = { started: false, done: false, left: 0, waiters: [] };
@@ -74,6 +74,7 @@
     const jobs = [];
     SPR_IDS.staff.forEach(k => jobs.push(['staff', k, 'assets/staff/' + k + '.png']));
     SPR_IDS.enemies.forEach(k => jobs.push(['enemies', k, 'assets/enemies/' + k + '.png']));
+    SPR_IDS.staff.forEach(k => [1, 2, 3, 4, 5].forEach(t => jobs.push(['evo', k + '_' + t, 'assets/staff-evo/' + k + '_' + t + '.png'])));   // ★1~★5 진화 도트
     SPR_STATE.left = jobs.length;
     const fin = () => {
       if (--SPR_STATE.left > 0) return;
@@ -135,9 +136,10 @@
   }
 
   // 초상화용: 스프라이트를 주어진 상자에 꽉 차게(잘리지 않게) 그린 캔버스
-  function portraitCanvas(kind, key, w, h) {
+  function staffSpr(key, star) { return (star && spr('evo', key + '_' + Math.max(1, Math.min(5, star)))) || spr('staff', key); }
+  function portraitCanvas(kind, key, w, h, star) {
     const grp = kind === 'p' ? 'staff' : 'enemies';
-    const img = spr(grp, key);
+    const img = kind === 'p' ? staffSpr(key, star) : spr(grp, key);
     const m = img && SPR_META.get(img);
     if (!img || !m) return null;
     const cvs = document.createElement('canvas'); cvs.width = w; cvs.height = h;
@@ -375,7 +377,7 @@
     const cx = 0, cy = 0, hy = -21 + idle * 0.4 + (st.walk ? Math.sin(t * 24) * 0.9 : 0);
     E(c, 0, 38, 21 + hop * 0.7, 6 + hop * 0.15, 'rgba(0,0,0,.28)', 0);
     // 픽셀 도트 PNG 가 있으면 그걸 그리고, 없으면 아래 절차적 드로잉으로 대체
-    const simg = spr('staff', key);
+    const simg = staffSpr(key, st.star);
     if (simg) {
       if (st.sx) { c.translate(0, 39); c.scale(st.sx, st.sy); c.translate(0, -39); }   // 스쿼시 & 스트레치(탄력 도약)
       drawSpr(c, simg, 39);
