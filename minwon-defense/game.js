@@ -640,13 +640,13 @@
     // 발동한 시너지만 크게, 미달인 것은 작은 아이콘+숫자로 한 줄에 접어요
     const syn = M.synergyInfo(G), nxtOf = (s) => s.th[Math.min(s.lv, s.th.length - 1)];
     $('syn').innerHTML = syn.filter(s => s.lv > 0).map(s =>
-      `<div class="s on" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxtOf(s)}<span class="fx"> · ${s.text[s.lv - 1]}</span></div>`).join('')
+      `<div class="s on" data-tag="${s.tag}" title="${s.text[s.lv - 1]}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxtOf(s)}<span class="fx"> · ${s.text[s.lv - 1]}</span></div>`).join('')
       + `<div class="synOff">${syn.filter(s => !s.lv).map(s => `<span class="s off ${s.n ? 'part' : ''}" data-tag="${s.tag}" title="${s.tag} ${s.n}/${s.th[0]}">${SYNERGY[s.tag].icon || s.tag[0]}<i>${s.n}/${s.th[0]}</i></span>`).join('')}</div>`;
 
     // 특별 조합: 하나라도 갖춘 조합만 보여줘요
     const cbs = M.comboInfo(G).filter(c => c.n > 0), cbPart = cbs.filter(c => !c.on);
     $('combos').innerHTML = cbs.filter(c => c.on).map(c =>
-      `<div class="s cb on" data-cb="${c.id}"><b>★ ${c.name}</b><span class="fx"> · ${c.text}</span></div>`).join('')
+      `<div class="s cb on" data-cb="${c.id}" title="${c.text}"><b>★ ${c.name}</b><span class="fx"> · ${c.text}</span></div>`).join('')
       + (cbPart.length ? `<div class="s cb off" data-cbs="1" title="${cbPart.map(c => c.name + ' ' + c.n + '/' + c.keys.length).join(' · ')}">★<i>${cbPart.length}</i></div>` : '');
 
     // 대기석
