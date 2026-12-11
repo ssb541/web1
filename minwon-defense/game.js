@@ -132,6 +132,7 @@
     $('relicRow').innerHTML = ''; $('syn').innerHTML = ''; $('combos').innerHTML = '';
     $('bench').innerHTML = ''; $('benchCount').textContent = ''; $('forecast').innerHTML = '';
     $('info').innerHTML = ''; $('actions').classList.remove('inBattle');
+    $('bPause').textContent = '⏸'; $('bPause').classList.remove('on'); $('bPause').disabled = true;
     ['bAuto', 'bSnack', 'bMore', 'bSlot', 'bBoost', 'bRelic', 'bGo', 'bSk0', 'bSk1'].forEach(id => { const el = $(id); if (el) el.disabled = true; });
   }
   function goTitle() {
@@ -263,7 +264,8 @@
   function finishBattle() {
     paused = false; $('bPause').textContent = '⏸'; $('bPause').classList.remove('on');
     if (side) {
-      const s = side, bb = B; side = null; G = s.prevG; B = null; sfx(bb.over === 'lose' ? 'lose' : 'win'); refresh();
+      const s = side, bb = B; side = null; G = s.prevG; B = null; sfx(bb.over === 'lose' ? 'lose' : 'win');
+      if (G) refresh(); else resetHud();   // 타이틀에서 시작한 레이드·합동 근무가 끝나면 HUD도 원래대로
       s.onEnd(bb); return;
     }
     B.units.forEach(u => { const r = G.roster.find(x => x.id === u.id); if (r) { r.kills = (r.kills || 0) + u.kills; r.dmg = (r.dmg || 0) + (u.dmg || 0); } });
