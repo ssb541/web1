@@ -105,6 +105,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   #main{flex-direction:row;align-items:flex-start;gap:8px;flex:1;min-height:0}
   #stage{flex:1 1 auto;min-width:0}
   #panel{flex:0 0 372px;max-height:100%;overflow:auto}
+  #panel .actions{position:sticky;bottom:0;z-index:6;background:var(--bg,#121624);padding:6px 0 2px;box-shadow:0 -8px 10px -6px var(--bg,#121624)}   /* 낮은 PC 화면에서도 '근무 시작'이 항상 보이게 */
   .row2{flex-direction:column}
   .benchBox,.info{flex:none}
 }
