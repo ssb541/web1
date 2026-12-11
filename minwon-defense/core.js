@@ -528,6 +528,13 @@
     return B;
   }
 
+  // 전투가 끝난 뒤에도 퇴장·이펙트 연출은 계속 흘러가게 (결과 창이 뜨기 전)
+  function stepFx(B, dt) {
+    B.fx.forEach(f => { f.t += dt; f.y -= 18 * dt; }); B.fx = B.fx.filter(f => f.t < 0.9);
+    B.vfx.forEach(v => v.t += dt); B.vfx = B.vfx.filter(v => v.t < v.dur);
+    B.ghosts.forEach(g => { g.t += dt; if (g.exit) g.x += g.vx * dt * (g.t < 0.5 ? g.t / 0.5 : 1); });
+    B.ghosts = B.ghosts.filter(g => g.exit ? (g.x < W + 80 && g.t < 12) : g.t < 0.45);
+  }
   function spawnEnemy(B, type, row, x, noQueue) {
     const d = ENEMIES[type], sc = enemyScale(B.day);
     const hp = d.hp * sc.hp;
@@ -537,7 +544,7 @@
       t: rnd() * d.itv, reach: d.reach, range: d.range || 0, slow: 1, slowT: 0, stunT: B.stunAll || 0,
       weakT: 0, markT: 0, burnT: 0, burnD: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
-    B.enemies.push(e);
+    B.enemies.push(e); if (d.boss) B.hadBoss = true;
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
     return e;
   }
@@ -938,7 +945,7 @@
   function startRun(G) { G.wave = makeWave(G.day, G); }
 
   const api = {
-    SEE_X, elCol, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
+    SEE_X, elCol, stepFx, W, H, LANES, ZONE, DOORX, FINAL_DAY, UNITS, SYNERGY, RELICS, ENEMIES, QUIPS,
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,

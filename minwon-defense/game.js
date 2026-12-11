@@ -875,8 +875,9 @@
       if (B.quip.length) { pushTicker(B.quip.shift()); B.quip.length = 0; }
       if (B.leaked !== leakSeen) { if (B.leaked > leakSeen) { sfx('leak'); shake = 0.6; } leakSeen = B.leaked; }
       if (Math.round(B.rep) !== repShown || B.over || ts - refreshAt > 400) { repShown = Math.round(B.rep); refreshAt = ts; refresh(); }
-      if (B.over) { G.phase = 'result'; leakSeen = 0; setTimeout(finishBattle, 600); }
-    } else if (!G || G.phase !== 'battle') leakSeen = 0;
+      if (B.over) { G.phase = 'result'; leakSeen = 0; setTimeout(finishBattle, B.hadBoss && B.over === 'win' ? 2200 : 600); }   // 보스 격파 연출(사과·퇴장)을 볼 시간
+    } else if (G && G.phase === 'result' && B) { M.stepFx(B, dt * speed); }
+    else if (!G || G.phase !== 'battle') leakSeen = 0;
     draw(ts);
     requestAnimationFrame(frame);
   }

@@ -34,7 +34,7 @@
   const SPR_K = 76 / 118;   // 원본 캐릭터 118px → 게임 76px (모든 스프라이트 공통 배율)
   const SPR_IDS = {
     staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
-    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed'],   // boss_dog* 는 파일이 없으면 절차적 그림으로 대체
+    enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog'],   // boss_dog* 는 파일이 없으면 절차적 그림으로 대체
   };
   const SPR = { staff: {}, enemies: {} };
   const SPR_META = new WeakMap();
