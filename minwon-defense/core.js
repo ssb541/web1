@@ -455,6 +455,7 @@
       });
     }
     pick.sort((a, b) => UNITS[b.key].pref - UNITS[a.key].pref).forEach(u => autoPlaceOne(G, u));
+    pick.forEach(u => { if (u.pos) u.pos = resolveOverlap(G, u.id, u.pos.x, u.pos.y); });   // 드물게 겹친 직원을 살짝 밀어냄
   }
   function benchUnit(G, id) { const u = G.roster.find(x => x.id === id); if (u) u.pos = null; }
 
