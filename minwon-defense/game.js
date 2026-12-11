@@ -71,11 +71,11 @@
 
   /* ---------------- 초상화 (카드용 작은 그림) ---------------- */
   const portraits = {};
-  function portrait(kind, key) {
-    const id = kind + key; if (portraits[id]) return portraits[id];
+  function portrait(kind, key, star) {
+    const id = kind + key + (star || ''); if (portraits[id]) return portraits[id];
     const isP = kind === 'p';
     const w = isP ? 80 : 72, h = isP ? 96 : 72;
-    let cvs = ART.portraitCanvas(kind, key, w, h);      // 픽셀 도트 PNG (로드 완료 시)
+    let cvs = ART.portraitCanvas(kind, key, w, h, star);      // 픽셀 도트 PNG (로드 완료 시)
     if (!cvs) {
       cvs = document.createElement('canvas'); cvs.width = w; cvs.height = h;
       const c = cvs.getContext('2d');
@@ -85,7 +85,7 @@
     if (ART.spritesReady && ART.spritesReady()) portraits[id] = url;   // 스프라이트 로드 전엔 캐시하지 않음
     return url;
   }
-  const pImg = (key, cls) => `<img class="${cls || 'pt'}" alt="" src="${portrait('p', key)}">`;
+  const pImg = (key, cls, star) => `<img class="${cls || 'pt'}" alt="" src="${portrait('p', key, star)}">`;
   const eImg = (key, cls) => `<img class="${cls || 'pe'}" alt="" src="${portrait('e', key)}">`;
 
   /* ---------------- 모달 ---------------- */
@@ -208,8 +208,9 @@
     return out.slice(0, 5);
   }
   function resumeHtml(k) {
-    const d = UNITS[k], has = G.roster.find(u => u.key === k && u.star < 3), ok = M.canHire(G, k);
-    const m = has ? Math.pow(1.7, has.star) : 1, bio = BIO[k] || ['', ''];
+    let ns = 1; while (G.roster.some(u => u.key === k && u.star === ns) && ns < M.STAR_MAX) ns++;
+    const d = UNITS[k], has = ns > 1 ? { star: ns - 1 } : null, ok = M.canHire(G, k);
+    const m = M.starMul(ns), bio = BIO[k] || ['', ''];
     const hp = Math.round(d.hp * m), atk = d.atk * m, dps = atk / d.itv;
     const bar = (v, max) => `<i style="width:${Math.max(6, Math.min(100, v / max * 100))}%"></i>`;
     const join = joinInfo(k);
@@ -230,7 +231,7 @@
       </div>
       <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small> · 쿨타임 ${d.cd}초</small>` : '<small> · 상시</small>'}<p>${d.desc}</p></div>
       ${join.length ? `<div class="rs-team"><label>🧩 합류하면</label>${join.join('')}</div>` : ''}
-      ${has ? `<div class="rs-note up">⭐ 이미 있는 직원이에요 → 승진 ${stars(has.star)} → ${stars(has.star + 1)} (능력치 ×1.7)</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
+      ${has ? `<div class="rs-note up">⭐ 같은 직원이 있어요 → 합쳐져 <b>${stars(ns)} 진화</b>! (능력치 ×${M.starMul(ns).toFixed(1)})</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
     </div>`;
   }
   function showDraft(opts, rerolled) {
@@ -248,7 +249,7 @@
       const k = b.dataset.k; const r = M.hire(G, k);
       if (!r.ok) { toast('자리가 부족해요'); return; }
       sfx('hire'); G.draftsLeft--;
-      toast(r.merged ? `${UNITS[k].name} 승진! ${stars(r.merged.star)}` : `${UNITS[k].name} 입사!`);
+      toast(r.merged ? `${M.unitName(k, 0, r.merged.star)} ${stars(r.merged.star)} 진화!` : `${UNITS[k].name} 입사!`);
       closeModal(); refresh(); afterPick();
     });
     $('mReroll').onclick = () => { if (G.gold >= 2) { G.gold -= 2; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3), true); } };
@@ -464,7 +465,16 @@
   function showMerge(aId, bId) {
     const m = M.mergeCards(G, aId, bId);
     if (!m.ok) { toast(m.why); refresh(); return; }
-    const row = (u) => `<div class="mpart">${pImg(u.key, 'pt')}<small>${M.unitName(u.key, u.grade || 0)} ${stars(u.star)}</small></div>`;
+    const row = (u) => `<div class="mpart">${pImg(u.key, 'pt', u.star)}<small>${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)}</small></div>`;
+    if (m.mode === 'star') {   // 같은 직원 + 같은 ★ → 100% 확정 진화
+      openModal(`<h2>⭐ 진화 합성</h2>
+        <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}<span class="plus">→</span><div class="mpart">${pImg(m.a.key, 'pt', m.to)}<small>${M.unitName(m.a.key, Math.max(m.a.grade || 0, m.b.grade || 0), m.to)} ${stars(m.to)}</small></div></div>
+        <p class="sub center">같은 직원 둘을 합치면 <b>100% 확정</b>으로 ${stars(m.to)} 진화해요! (능력치 ×${M.starMul(m.to).toFixed(1)}${m.to >= 4 ? ' · 공속·사거리·스킬 대폭 강화 + 전용 스킬' : ''})</p>
+        <div class="row"><button class="btn go" id="mgo">⭐ 진화하기</button><button class="btn" id="mno">취소</button></div>`);
+      $('mno').onclick = () => { closeModal(); refresh(); };
+      $('mgo').onclick = () => { const u = M.mergeStar(G, aId, bId); sel = u ? u.id : null; sfx('win'); closeModal(); refresh(); toast(u ? `${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)} 진화!` : '진화 실패'); };
+      return;
+    }
     const cards = m.cards.map(c => `<div class="mc g${c.grade}"><b>${M.gradeName(m.a.key, c.grade)}</b><span>${Math.round(c.p * 1000) / 10}%</span></div>`).join('');
     openModal(`<h2>🧬 합성</h2>
       <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}</div>
@@ -624,8 +634,8 @@
   /* ---------------- 패널 갱신 ---------------- */
   function unitCard(u) {
     const d = UNITS[u.key], g = u.grade || 0;
-    return `<div class="ucard ${sel === u.id ? 'sel' : ''} ${g ? 'g' + g : ''}" data-id="${u.id}" title="${M.unitName(u.key, g)}">
-      <span class="st">${stars(u.star)}</span>${pImg(u.key, 'pt sm')}<small>${d.name}</small></div>`;
+    return `<div class="ucard ${sel === u.id ? 'sel' : ''} ${g ? 'g' + g : ''}" data-id="${u.id}" title="${M.unitName(u.key, g, u.star)}">
+      <span class="st">${stars(u.star)}</span>${pImg(u.key, 'pt sm', u.star)}<small>${d.name}</small></div>`;
   }
   function refresh() {
     if (!G) return;
@@ -670,8 +680,8 @@
     // 정보
     const u = selUnit();
     if (u) {
-      const d = UNITS[u.key], m = Math.pow(1.7, u.star - 1) * M.GRADES[u.grade || 0].m;
-      $('info').innerHTML = `<b class="n g${u.grade || 0}">${M.unitName(u.key, u.grade || 0)} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
+      const d = UNITS[u.key], m = M.starMul(u.star) * M.GRADES[u.grade || 0].m;
+      $('info').innerHTML = `<b class="n g${u.grade || 0}">${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)}</b> <span class="tags">${tagHtml(d.tags)}</span><br>
         체력 ${Math.round(d.hp * m)} · 공격 ${(d.atk * m).toFixed(1)} · 사거리 ${d.range}<br>
         <span class="k">${d.skill}</span>: ${d.desc}<br>
         ${(u.inherit || []).map(k => `<span class="k">+ ${UNITS[k].skill}</span> (${UNITS[k].name}): ${UNITS[k].desc}<br>`).join('')}
@@ -836,6 +846,73 @@
         }
         break;
       }
+      // ---- ★4·★5 전용 스킬 이펙트 (도트 사각형 파편 기반) ----
+      case 'quake': {   // 대지 충격파: 납작한 도트 링 + 튀어 오르는 돌 파편
+        const r = v.r * (0.12 + k * 0.88), n = v.big ? 40 : 28;
+        ctx.globalAlpha = 1 - k * .9;
+        for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; px(v.x + Math.cos(a) * r, v.y + 20 + Math.sin(a) * r * .36, v.big ? 10 : 7, i % 3 ? v.col : '#fff'); }
+        if (v.big) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + .08; px(v.x + Math.cos(a) * r * .72, v.y + 20 + Math.sin(a) * r * .26, 6, '#fff'); }
+        for (let i = 0; i < (v.big ? 16 : 9); i++) { const a = i * 2.39, d = r * (.35 + (i % 4) * .13), h = Math.sin(k * Math.PI) * (26 + (i % 3) * 18); ctx.globalAlpha = 1 - k; px(v.x + Math.cos(a) * d, v.y + 20 + Math.sin(a) * d * .3 - h, 7, i % 2 ? '#8a6a4a' : v.col); }
+        break;
+      }
+      case 'splash': {  // 물보라: 솟구쳤다 떨어지는 물방울
+        const n = v.big ? 36 : 24;
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.39, rr = v.r * (.25 + (i % 6) / 8) * Math.min(1, k * 1.6), h = Math.sin(Math.min(1, k * 1.15) * Math.PI) * (36 + (i % 5) * 14);
+          ctx.globalAlpha = 1 - k * .8; px(v.x + Math.cos(a) * rr, v.y + 16 + Math.sin(a) * rr * .3 - h, 6 + (i % 3) * 2, i % 3 ? v.col : '#fff');
+        }
+        ctx.globalAlpha = (1 - k) * .3; ctx.fillStyle = v.col; ctx.beginPath(); ctx.ellipse(v.x, v.y + 20, v.r * Math.min(1, k * 2), v.r * .3 * Math.min(1, k * 2), 0, 0, 6.3); ctx.fill();
+        break;
+      }
+      case 'burst': {   // 사방으로 튀는 픽셀 파편
+        const n = v.n || 16, d = (v.r || 60) * (1 - Math.pow(1 - k, 2));
+        for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + i * .9; ctx.globalAlpha = 1 - k; px(v.x + Math.cos(a) * d * (.6 + (i % 3) * .25), v.y - 8 + Math.sin(a) * d * (.5 + (i % 3) * .2) - k * 14, (v.big ? 9 : 7) * (1 - k * .5), i % 3 ? v.col : '#fff'); }
+        break;
+      }
+      case 'palms': {   // 진수천수: 황금 손바닥이 위에서 우르르 낙하
+        const n = v.n || 12, big = v.big;
+        for (let i = 0; i < n; i++) {
+          const kk = Math.max(0, Math.min(1, (k - i * .022) * 1.5)); if (kk <= 0) continue;
+          const tx = v.at === 'all' ? lerp(120, M.SEE_X - 10, rh(7, i)) : v.x + (rh(7, i) - .5) * (v.r || 100) * 2, ty = v.at === 'all' ? 160 + rh(11, i) * 280 : v.y + (rh(11, i) - .5) * 60;
+          const land = kk >= 1 ? 1 : 0, yy = lerp(ty - 240, ty, kk * kk), sz = (big ? 40 : 30) + (i % 3) * 4;
+          ctx.globalAlpha = Math.min(1, kk * 3) * (1 - Math.max(0, k - .75) * 4);
+          glow(tx, yy, sz * .5, '#ffd23f', .9); ctx.font = sz + 'px ' + EMOJI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🖐️', tx, yy);
+          if (kk > .9) for (let j = 0; j < 6; j++) { const a = j * 1.05 + i; px(tx + Math.cos(a) * (kk - .9) * 260, ty + 14 + Math.sin(a) * (kk - .9) * 80, 6, j % 2 ? '#fff' : '#ffd23f'); }
+        }
+        break;
+      }
+      case 'fly': {   // 거대한 회전 투척 (스패너·물결 등)
+        const kk = Math.min(1, k * 1.25), x = lerp(v.x1, v.x2, kk), y = lerp(v.y1, v.y2, kk);
+        for (let j = 1; j <= 8; j++) { const k2 = Math.max(0, kk - j * .03); ctx.globalAlpha = (1 - j / 9) * .6; px(lerp(v.x1, v.x2, k2), lerp(v.y1, v.y2, k2) + Math.sin(j) * 4, (v.big ? 12 : 8) - j * .6, j % 2 ? v.col : '#fff'); }
+        ctx.globalAlpha = 1 - Math.max(0, k - .8) * 5; glow(x, y, (v.size || 34) * .45, v.col, .9);
+        ctx.translate(x, y); ctx.rotate(k * 28); ctx.font = (v.size || 34) + 'px ' + EMOJI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v.sym || '🔧', 0, 0);
+        break;
+      }
+      case 'rain': {    // 위에서 쏟아지는 상징물 (잎·동전·도장·코드·수정…)
+        const n = v.n || 6;
+        for (let i = 0; i < n; i++) {
+          const kk = Math.max(0, Math.min(1, (k - (i % 12) * .03) * 1.7)); if (kk <= 0) continue;
+          const tx = v.at === 'all' ? lerp(110, M.SEE_X, rh(3, i)) : v.x + (rh(3, i) - .5) * 120, ty = v.at === 'all' ? 150 + rh(5, i) * 290 : v.y + (rh(5, i) - .5) * 40, yy = lerp(ty - 220, ty, kk * kk);
+          ctx.globalAlpha = (1 - k * .6) * Math.min(1, kk * 4); ctx.font = ((v.big ? 30 : 22) + (i % 3) * 3) + 'px ' + EMOJI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.save(); ctx.translate(tx, yy); ctx.rotate(kk * 3 + i); ctx.fillText(v.sym || '✨', 0, 0); ctx.restore();
+          if (kk >= 1) for (let j = 0; j < 4; j++) px(tx + Math.cos(j * 1.6 + i) * (k * 30), ty + 10 + Math.sin(j * 1.6 + i) * 8, 5, j % 2 ? '#fff' : v.col);
+        }
+        break;
+      }
+      case 'column': {  // 낙뢰·빛기둥
+        const w = (v.big ? 26 : 16) * (1 - k * .6);
+        ctx.globalAlpha = 1 - k; ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = v.col; ctx.fillRect(sn(v.x - w / 2), 0, w, sn(v.y)); ctx.globalAlpha = (1 - k) * .9; ctx.fillStyle = '#fff'; ctx.fillRect(sn(v.x - w / 5), 0, Math.max(PX, w / 2.5), sn(v.y));
+        ctx.globalCompositeOperation = 'source-over'; glow(v.x, v.y, 18 * (1 - k * .5), v.col, 1);
+        break;
+      }
+      case 'lsword': {  // 빛검 베기: 교차하는 광선
+        const r = v.r || 90, kk = Math.min(1, k * 2.2);
+        ctx.globalAlpha = 1 - k;
+        pixLine(v.x - r * kk, v.y - r * .7 * kk, v.x + r * kk, v.y + r * .5 * kk, v.col, 7, true);
+        pixLine(v.x + r * kk, v.y - r * .6 * kk, v.x - r * kk, v.y + r * .6 * kk, '#fff', 5, false);
+        break;
+      }
       case 'rise': {   // 스킬 시전: 올라가는 도트 파티클
         ctx.globalAlpha = 1 - k;
         for (let i = 0; i < 7; i++) { const a = rh(v.s, i) * 6.283, rr = 12 + rh(v.s, i + 9) * 26; px(v.x + Math.cos(a) * rr, v.y + 30 - k * (40 + i * 6), 6 - k * 3, i % 2 ? '#fff' : v.col); }
@@ -843,6 +920,18 @@
       }
     }
     ctx.restore();
+  }
+  // 스킬 컷인: 발동하는 순간 캐릭터 위에 스킬명 표시 (★4·★5는 큼직한 금빛 컷인)
+  function drawCutin(c) {
+    const u = c.u; if (!u || u.dead) return;
+    const p = c.t / c.dur, a = p < .12 ? p / .12 : p > .72 ? Math.max(0, (1 - p) / .28) : 1, big = c.tier >= 4;
+    const y = u.y - 118 - (big ? 8 : 0) - p * 16;
+    ctx.save(); ctx.globalAlpha = a; ctx.font = (big ? '800 16px ' : '800 12px ') + '"Apple SD Gothic Neo","Malgun Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const txt = (c.tier >= 5 ? '✨ ' : '') + c.text, w = ctx.measureText(txt).width + (big ? 26 : 18), h = big ? 28 : 20, x = Math.max(w / 2 + 4, Math.min(VIEW.w - w / 2 - 4, u.x));
+    ctx.fillStyle = 'rgba(14,12,34,.88)'; ctx.strokeStyle = c.tier >= 5 ? '#ffd23f' : c.col; ctx.lineWidth = big ? 3 : 2;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 8) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 4; i++) px(x - w / 2 + 2 + i * (w - 4) / 3, y + h / 2 + 1, 4, i % 2 ? '#fff' : c.col);
+    ctx.fillStyle = c.tier >= 5 ? '#ffe9a0' : '#fff'; ctx.fillText(txt, x, y + 1); ctx.restore();
   }
   function drawProj(p) {
     const k = Math.min(1, p.t / p.dur), arc = { wrench: 28, paper: 16, coin: 22, heart: 10, doc: 14, leaf: 12, spark: 8, data: 10, drop: 14, sound: 6 }[p.k] || 0;
@@ -855,6 +944,7 @@
     }
     ctx.globalAlpha = 1; glow(x, y, 8, tc || '#fff', .8);
     ctx.translate(x, y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (p.star >= 4) { const sc = p.star >= 5 ? 1.7 : 1.35; ctx.scale(sc, sc); for (let j = 0; j < 5; j++) { ctx.globalAlpha = .5 - j * .08; px(-j * 7 + Math.sin(p.t * 30 + j) * 2, Math.cos(p.t * 26 + j) * 3, 5, j % 2 ? '#fff' : (p.star >= 5 ? '#ffd23f' : '#e0b3ff')); } ctx.globalAlpha = 1; }
     switch (p.k) {
       case 'wrench': ctx.rotate(p.t * 24 + p.spin); ART.R(ctx, -2.5, -11, 5, 23, 2, '#b9c2cf', 2); ART.C(ctx, 0, -12, 6, '#b9c2cf', 2); break;
       case 'paper': ctx.rotate(p.t * 11 + p.spin); ART.R(ctx, -7, -9, 14, 18, 1.5, '#fff', 2); ctx.strokeStyle = '#8aa'; ctx.lineWidth = 1.2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-4, -4 + i * 5); ctx.lineTo(4, -4 + i * 5); ctx.stroke(); } break;
@@ -996,9 +1086,12 @@
       ctx.save(); ctx.globalAlpha = .28 + .1 * Math.sin(ts / 260); ctx.fillStyle = gc;
       ctx.beginPath(); ctx.ellipse(x, y + 38, 30 + g * 3, 10 + g, 0, 0, 6.3); ctx.fill(); ctx.restore();
     }
+    st.star = u.star;
     ART.person(ctx, u.key, x, y, ts / 1000, st);
+    if (u.star >= 4) { ctx.save(); ctx.globalAlpha = .22 + .1 * Math.sin(ts / 200); const ec = M.elCol(u.key); ctx.fillStyle = u.star >= 5 ? '#ffd23f' : ec; ctx.beginPath(); ctx.ellipse(x, y + 38, 34, 11, 0, 0, 6.3); ctx.fill(); ctx.restore(); }
     if (g) label(M.gradeName(u.key, g), x, y - 68, 11, gc);
-    if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, 13, '#ffd36b');
+    if (u.star >= 4) label(M.starName(u.key, u.star), x, y - 80, 11, u.star >= 5 ? '#ffd23f' : '#e0b3ff');
+    if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, u.star >= 4 ? 14 : 13, u.star >= 5 ? '#ffd23f' : u.star >= 4 ? '#ffb3ff' : '#ffd36b');
   }
 
   let lastFit = 0;
@@ -1052,7 +1145,8 @@
           for (let i = 0; i < 20; i++) { const a = i * Math.PI * 2 / 20 + ts / 400; ctx.globalAlpha = .85 - cp * .4; px(u.x + Math.cos(a) * (30 + cp * 12), u.y + 36 + Math.sin(a) * (11 + cp * 4), 6, i % 3 ? col : '#fff'); }
           ctx.globalAlpha = .22; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(u.x, u.y + 36, 32 + cp * 12, 12 + cp * 4, 0, 0, 6.3); ctx.fill(); ctx.restore();
         }
-        drawUnit(u, u.x, u.y - 4, ts, st);
+        const jy = u.jump > 0 ? Math.sin((1 - u.jump / 0.4) * Math.PI) * 18 : 0;
+        drawUnit(u, u.x, u.y - 4 - jy, ts, st);
         if (u.flash > 0) { ctx.globalAlpha = .18; ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(u.x, u.y, 34, 0, 6.3); ctx.fill(); ctx.globalAlpha = 1; }
         hpBar(u.x, u.y + 46, 56, u.hp / u.maxHp, '#58d68d');
         if (u.shield > 0) { ctx.strokeStyle = 'rgba(140,210,255,.95)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(u.x, u.y, 42, 0, 6.3); ctx.stroke(); }
@@ -1074,6 +1168,7 @@
       items.sort((a, b) => a.y - b.y).forEach(i => i.f());
       B.vfx.forEach(drawVfx);
       B.proj.forEach(drawProj);
+      (B.cutins || []).forEach(drawCutin);
       B.puffs.forEach(p => {
         const k = p.t / .45; ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff';
         for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4, r = (p.big ? 40 : 22) * k; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, (p.big ? 9 : 5) * (1 - k * .5), 0, 6.3); ctx.fill(); }

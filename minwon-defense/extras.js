@@ -58,7 +58,7 @@
         const aw = (M.AWAKEN[k] || []).map((a, i) => `<div class="ds aw ${reach >= M.AWAKEN_GI[i] ? '' : 'off'}">${reach >= M.AWAKEN_GI[i] ? '✨' : '🔒'} ${st[M.AWAKEN_GI[i]].homes}세대 각성: <b>${a.name}</b> — ${a.desc}</div>`).join('');
         return `<div class="it ${own ? 'own' : ''}">${own ? '<span class="own-tag">보유</span>' : ''}${UI.pImg(k, 'pt')}<b class="n">${d.name}</b>
           <div class="tg">${tagHtml(d.tags)} <span>${RAR[d.rar]}</span></div>
-          <div>❤️${d.hp} ⚔️${d.atk} 🎯${d.range}</div><div class="ds"><b>${d.skill}</b> — ${d.desc}</div>${aw}</div>`;
+          <div>❤️${d.hp} ⚔️${d.atk} 🎯${d.range}</div><div class="ds"><b>${d.skill}</b> — ${d.desc}</div><div class="ds evo">⭐ ★4 <b>${M.EVO_NAMES[k][0]}</b> (${M.EVO_SKILL[k][0]}) · ★5 <b>${M.EVO_NAMES[k][1]}</b> (${M.EVO_SKILL[k][1]})</div>${aw}</div>`;
       }).join('') + '</div>';
     } else if (tab === 'combo') {
       body = '<div class="dex">' + combos.map(c => {
@@ -241,7 +241,7 @@
     txt('⭐ MVP 직원', 84, 486, 20, '#a8791a');
     if (mv) {
       c.save(); c.beginPath(); c.rect(70, 496, 130, 106); c.clip(); window.ART.person(c, mv.key, 135, 548, 1, { seed: 1 }); c.restore();
-      txt(M.unitName(mv.key, mv.grade || 0) + ' ' + '★'.repeat(mv.star), 220, 534, 28, '#2b2540');
+      txt(M.unitName(mv.key, mv.grade || 0, mv.star) + ' ' + '★'.repeat(mv.star), 220, 534, 28, '#2b2540');
       txt(`처치 ${num(mv.kills || 0)}건 · 누적 피해 ${num(Math.round(mv.dmg || 0))}`, 220, 576, 20, '#6a5f86', 'left', '600');
     } else txt('기록 없음', 220, 550, 24, '#6a5f86');
     // 덱
@@ -251,7 +251,7 @@
     deck.slice(0, 9).forEach((u, i) => {
       const cx = 60 + (i % 5) * cw + cw / 2 + (deck.length < 5 && i < deck.length ? (5 - deck.length) * cw / 2 : 0), cy = 700 + Math.floor(i / 5) * 150;
       rr(c, cx - 56, cy - 44, 112, 138, 14); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = M.GRADES[u.grade || 0].col || '#d9d0b8'; c.lineWidth = u.grade ? 5 : 3; c.stroke();
-      window.ART.person(c, u.key, cx, cy + 22, 1, { seed: i }); txt('★'.repeat(u.star), cx, cy - 30, 16, '#e0a21a', 'center');
+      window.ART.person(c, u.key, cx, cy + 22, 1, { seed: i, star: u.star }); txt('★'.repeat(u.star), cx, cy - 30, 16, '#e0a21a', 'center');
       txt(UNITS[u.key].name, cx, cy + 74, 16, '#2b2540', 'center');
       if (u.grade) txt(M.gradeName(u.key, u.grade), cx, cy - 12 + 0, 13, M.GRADES[u.grade].col === '#ffd23f' ? '#b8860b' : '#4a6fd0', 'center');
     });
