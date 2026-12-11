@@ -939,7 +939,7 @@
         if (dd < minD) { const k = dd < 0.01 ? { x: 1, y: 0 } : { x: dx / dd, y: dy / dd }, pu = (minD - dd) / 2; a.x -= k.x * pu; a.y -= k.y * pu; b.x += k.x * pu; b.y += k.y * pu; }
       }
     };
-    sep(alive(B.units), 38);
+    sep(alive(B.units), 46);
     // 민원끼리 겹치지 않게 — 교전선 근처에서는 좌우로 밀어내지 않고 위아래로만 벌립니다
     // (좌우로 밀면 뒤에 선 민원이 경계 밖에 줄을 서서 아무도 못 때리는 상태가 됩니다)
     (function sepEnemies() {
@@ -947,8 +947,8 @@
       for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
         const a = arr[i], b = arr[j];
         const dx = b.x - a.x, dy = b.y - a.y, dd = Math.hypot(dx, dy);
-        if (dd >= 30) continue;
-        const pu = (30 - dd) / 2;
+        if (dd >= 42) continue;
+        const pu = (42 - dd) / 2;
         const nx = dd < 0.01 ? 0 : dx / dd, ny = dd < 0.01 ? (i % 2 ? 1 : -1) : dy / dd;
         const nearLine = Math.max(a.x, b.x) < SEE_X + 40 && Math.min(a.x, b.x) > SEE_X - 120;
         if (nearLine) { a.y -= ny * pu; b.y += ny * pu; a.x -= nx * pu * 0.12; b.x += nx * pu * 0.12; }

@@ -12,7 +12,17 @@
   function applyView() {
     const narrow = window.innerWidth < 600;
     VIEW = narrow ? { w: 600, h: 470, oy: 70 } : { w: 960, h: 540, oy: 0 };
-    if (cv.width !== VIEW.w || cv.height !== VIEW.h) { cv.width = VIEW.w; cv.height = VIEW.h; }
+    fitRes(true);
+  }
+  // 화면 해상도: 실제 보이는 크기(×기기 배율)에 맞춰 캔버스 픽셀 수를 키워 또렷하게 그립니다
+  let RS = 1, BG = null;
+  function fitRes(force) {
+    const cssW = cv.clientWidth || VIEW.w, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const want = Math.max(1, Math.min(2.5, Math.round(cssW * dpr / VIEW.w * 4) / 4));
+    const cw = Math.round(VIEW.w * want), ch = Math.round(VIEW.h * want);
+    if (!force && want === RS && cv.width === cw) return;
+    RS = want; cv.width = cw; cv.height = ch;
+    BG = ART.makeBackground(W, H, LANES, null, DOORX, RS);
   }
   applyView(); window.addEventListener('resize', applyView);
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -486,7 +496,7 @@
   function selUnit() { return sel ? G.roster.find(u => u.id === sel) : null; }
   function worldPos(ev) {
     const r = cv.getBoundingClientRect();
-    return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height + VIEW.oy };
+    return { x: (ev.clientX - r.left) * VIEW.w / r.width, y: (ev.clientY - r.top) * VIEW.h / r.height + VIEW.oy };
   }
   const inZone = (p) => p.x >= ZONE.x0 - 40 && p.x <= ZONE.x1 + 40 && p.y >= ZONE.y0 - 40 && p.y <= ZONE.y1 + 40;
   let drag = null, mergeFrom = null;
@@ -897,7 +907,6 @@
   }
 
   /* ---------------- 그리기 ---------------- */
-  const BG = ART.makeBackground(W, H, LANES, null, DOORX);
   let shake = 0;
   function hpBar(x, y, w, ratio, col) {
     ctx.fillStyle = 'rgba(20,16,34,.85)'; ctx.fillRect(x - w / 2 - 1.5, y - 1.5, w + 3, 8);
@@ -992,12 +1001,15 @@
     if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, 13, '#ffd36b');
   }
 
+  let lastFit = 0;
   function draw(ts) {
     const t = ts / 1000;
-    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (ts - lastFit > 700) { lastFit = ts; fitRes(); }
+    ctx.setTransform(RS, 0, 0, RS, 0, 0);
+    ctx.clearRect(0, 0, VIEW.w, VIEW.h);
     ctx.save(); ctx.translate(0, -VIEW.oy);
     if (shake > 0) { ctx.translate((Math.random() - .5) * shake * 14, (Math.random() - .5) * shake * 14); shake = Math.max(0, shake - 0.05); }
-    ctx.drawImage(BG, 0, 0);
+    ctx.drawImage(BG, 0, 0, W, H);
     const inPrep = G && (G.phase === 'prep' || G.phase === 'draft');
     if (inPrep) {
       drawZone(ts);

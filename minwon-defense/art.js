@@ -31,7 +31,7 @@
    *  원본 기준선: 일반 128 캔버스의 발바닥 y=124, 보스 176 캔버스의 y=172
    *  → 알파 경계를 직접 재서 발바닥에 정확히 맞춘다.
    * ===================================================================== */
-  const SPR_K = 76 / 118;   // 원본 캐릭터 118px → 게임 76px (모든 스프라이트 공통 배율)
+  const SPR_K = 64 / 118;   // 원본 캐릭터 118px → 게임 64px (모든 스프라이트 공통 배율)
   const SPR_IDS = {
     staff: ['guard', 'cleaner', 'fix', 'rookie', 'accountant', 'counselor', 'safety', 'elec', 'manager', 'gardener', 'plumber', 'patrol', 'welder', 'it', 'purifier', 'broadcaster'],
     enemies: ['noise', 'parcel', 'parking', 'leak', 'drip', 'call', 'drunk', 'rider', 'smoker', 'boss1', 'boss2', 'boss3', 'raid', 'boss_dog', 'boss_dog_tamed', 'dog', 'boss_kids', 'boss_kids_tamed'],   // boss_dog*·dog·boss_kids* 도 파일이 없으면 절차적 그림으로 대체
@@ -743,8 +743,9 @@
       c.fillStyle = ((xx * 7 + yy * 3) % 11 < 3) ? lit : col; c.fillRect(xx, yy, 7, 8);
     }
   }
-  function makeBackground(W, H, LANES, COLX, DOORX) {
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  function makeBackground(W, H, LANES, COLX, DOORX, S) {
+    S = S || 1;   // 화면 해상도 배율 (크게 보일 때 배경도 또렷하게)
+    const cv = document.createElement('canvas'); cv.width = Math.round(W * S); cv.height = Math.round(H * S); const c = cv.getContext('2d'); c.scale(S, S);
     // 하늘
     const sky = c.createLinearGradient(0, 0, 0, 130); sky.addColorStop(0, '#6bb4f2'); sky.addColorStop(1, '#d7f0ff');
     c.fillStyle = sky; c.fillRect(0, 0, W, 140);
