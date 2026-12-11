@@ -49,11 +49,16 @@
     const relics = new Set(G ? G.relics : []);
     let body = '';
     if (tab === 'unit') {
+      const reach = Math.max(Number(UI.store.get('mw_campmax') || 0), G && G.camp ? M.campPos(G).gi : 0);   // 지금까지 도달한 단지(0부터)
+      const st = M.REGIONS[0].stages;
       body = '<div class="dex">' + Object.keys(UNITS).map(k => {
-        const d = UNITS[k], own = owned.has(k);
+        const d = UNITS[k], own = owned.has(k), at = M.UNLOCK_AT[k] || 0;
+        if (at > reach) return `<div class="it dim"><span class="own-tag">🔒 잠김</span><div style="font-size:34px;opacity:.5">❔</div><b class="n">???</b>
+          <div class="ds">${st[at - 1].homes}세대 단지를 클리어하면 면접에 등장해요<br><small>(${st[at].homes}세대부터)</small></div></div>`;
+        const aw = (M.AWAKEN[k] || []).map((a, i) => `<div class="ds aw ${reach >= M.AWAKEN_GI[i] ? '' : 'off'}">${reach >= M.AWAKEN_GI[i] ? '✨' : '🔒'} ${st[M.AWAKEN_GI[i]].homes}세대 각성: <b>${a.name}</b> — ${a.desc}</div>`).join('');
         return `<div class="it ${own ? 'own' : ''}">${own ? '<span class="own-tag">보유</span>' : ''}${UI.pImg(k, 'pt')}<b class="n">${d.name}</b>
           <div class="tg">${tagHtml(d.tags)} <span>${RAR[d.rar]}</span></div>
-          <div>❤️${d.hp} ⚔️${d.atk} 🎯${d.range}</div><div class="ds"><b>${d.skill}</b> — ${d.desc}</div></div>`;
+          <div>❤️${d.hp} ⚔️${d.atk} 🎯${d.range}</div><div class="ds"><b>${d.skill}</b> — ${d.desc}</div>${aw}</div>`;
       }).join('') + '</div>';
     } else if (tab === 'combo') {
       body = '<div class="dex">' + combos.map(c => {
@@ -226,7 +231,7 @@
     txt('📔 근무 일지', 360, 70, 44, '#fff', 'center'); txt('민원 방어대 · 관리사무소 24시', 360, 112, 20, '#ffd9d6', 'center', '600');
     const win = outcome === 'win', ds = G.dailySeed;
     txt(ds ? `📅 오늘의 당직 ${ds}` : new Date().toLocaleDateString('ko-KR'), 360, 168, 22, '#6a5f86', 'center');
-    txt(win ? '🏆 입주자대표회의 격파!' : `😵 ${G.day}일차에 마감`, 360, 222, 40, win ? '#c97a00' : '#b23a3a', 'center');
+    txt(win ? (G.camp ? '🏆 강원 100~500세대 정복!' : '🏆 입주자대표회의 격파!') : (G.camp ? `😵 ${M.campLabel(G)}에서 마감` : `😵 ${G.day}일차에 마감`), 360, 222, 40, win ? '#c97a00' : '#b23a3a', 'center');
     // 통계 4칸
     const stat = [['도달 일차', G.day + '일차'], ['남은 평판', `${Math.round(G.rep)}/${G.maxRep}`], ['처리 민원', num(G.stats.kills) + '건'], ['놓친 민원', num(G.stats.leaked) + '건']];
     stat.forEach((s, i) => { const x = 60 + (i % 2) * 310, y = 262 + Math.floor(i / 2) * 92; rr(c, x, y, 290, 78, 16); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#d9d0b8'; c.lineWidth = 3; c.stroke(); txt(s[0], x + 18, y + 26, 18, '#8a7f9c', 'left', '600'); txt(s[1], x + 18, y + 54, 30, '#2b2540'); });
@@ -265,7 +270,7 @@
   }
   function resultText(G, outcome) {
     const mv = mvpOf(G), win = outcome === 'win';
-    return `🏢 민원 방어대 근무 일지${G.dailySeed ? ' [📅 오늘의 당직 ' + G.dailySeed + ']' : ''}\n${win ? '🏆 입주자대표회의 격파!' : '😵 ' + G.day + '일차에 마감'} (도달 ${G.day}일차 · 평판 ${Math.round(G.rep)}/${G.maxRep})\n처리 민원 ${num(G.stats.kills)}건 · 놓친 민원 ${num(G.stats.leaked)}건\n⭐ MVP ${mv ? M.unitName(mv.key, mv.grade || 0) + ' (처치 ' + (mv.kills || 0) + ')' : '-'}\n덱: ${deckEmoji(M.deckSnapshot(G))}\n#민원방어대`;
+    return `🏢 민원 방어대 근무 일지${G.dailySeed ? ' [📅 오늘의 당직 ' + G.dailySeed + ']' : ''}\n${win ? (G.camp ? '🏆 강원 100~500세대 정복!' : '🏆 입주자대표회의 격파!') : '😵 ' + (G.camp ? M.campLabel(G) : G.day + '일차') + '에 마감'} (도달 ${G.day}일차 · 평판 ${Math.round(G.rep)}/${G.maxRep})\n처리 민원 ${num(G.stats.kills)}건 · 놓친 민원 ${num(G.stats.leaked)}건\n⭐ MVP ${mv ? M.unitName(mv.key, mv.grade || 0) + ' (처치 ' + (mv.kills || 0) + ')' : '-'}\n덱: ${deckEmoji(M.deckSnapshot(G))}\n#민원방어대`;
   }
   function showJournal(G, outcome, back) {
     saveRun(G, outcome === 'win');

@@ -102,14 +102,62 @@ button{font:inherit;color:inherit;cursor:pointer}
 .card .nm{margin-top:2px}
 #hud .ctrl{align-items:center}
 .forecast{line-height:1.9}
+/* UI 다이어트: 정보 박스·시너지·예보·하단 버튼 */
+.info:empty{display:none}
+.syn{align-items:center}
+.synOff{display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.syn .s.off{padding:1px 6px;font-size:12px;opacity:.55;border-radius:8px;display:inline-flex;align-items:center;gap:2px}
+.syn .s.off.part{opacity:.9}
+.syn .s.off i{font-style:normal;font-size:10px;color:var(--sub)}
+#combos .cb.off{border-color:#7a6a3a;color:var(--gold);opacity:.8;padding:1px 7px}
+#combos .cb.off i{font-style:normal;font-size:11px;margin-left:2px}
+.forecast{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.2}
+.forecast .fc{display:inline-flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 2px;cursor:pointer}
+.forecast .fc .pe{width:28px;height:28px;margin:0}
+.forecast .fc i{font-style:normal;font-weight:800;font-size:12px;color:var(--txt)}
+.forecast .fc.boss{border-color:#ff8a8a;background:#3a2230}
+.forecast .fc.env{padding:1px 6px;font-size:16px}
+.shop{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.shopItem{display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--txt)}
+.shopItem .em{font-size:26px}
+.shopItem .tx{flex:1;display:flex;flex-direction:column}
+.shopItem .tx small{color:var(--sub);font-size:12px}
+.shopItem .pr{font-weight:800;color:var(--gold)}
+.shopItem.on{border-color:var(--gold)}
+.shopItem:disabled{opacity:.45}
+#bShop.on{border-color:var(--gold)}
+.actions #bGo{flex:1 1 100%;padding:12px}
+/* 모바일·좁은 화면: 예전처럼 세로로 쌓되 순서는 유지 */
+.pc1{display:contents}
+.pc1 #syn{order:1}.pc1 #combos{order:2}.pc2{order:3}.pc1 #forecast{order:4}.pc3{order:5}
+/* PC: 전투 화면을 넓게, 정보 패널은 화면 아래 3칸(시너지·예보 / 대기석·직원 / 버튼)으로 */
 @media (min-width:900px){
-  #app{height:100vh;max-height:860px;padding:8px;gap:8px}
-  #main{flex-direction:row;align-items:flex-start;gap:8px;flex:1;min-height:0}
-  #stage{flex:1 1 auto;min-width:0}
-  #panel{flex:0 0 372px;max-height:100%;overflow:auto}
-  #panel .actions{position:sticky;bottom:0;z-index:6;background:var(--bg,#121624);padding:6px 0 2px;box-shadow:0 -8px 10px -6px var(--bg,#121624)}   /* 낮은 PC 화면에서도 '근무 시작'이 항상 보이게 */
-  .row2{flex-direction:column}
-  .benchBox,.info{flex:none}
+  #app{max-width:1600px;height:100vh;max-height:none;padding:8px;gap:8px}
+  #main{flex-direction:column;align-items:center;gap:8px;flex:1;min-height:0}
+  #stage{flex:none;width:min(100%,calc((100vh - 330px) * 16 / 9));min-width:560px}
+  #panel{width:min(100%,calc((100vh - 330px) * 16 / 9));min-width:560px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.1fr) 250px;gap:8px;align-items:stretch}
+  .pc1,.pc2,.pc3{display:flex;flex-direction:column;gap:6px;order:0;min-width:0}
+  .pc1 #syn,.pc1 #combos,.pc1 #forecast{order:0}
+  .pc1,.pc2{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px}
+  .pc1 .forecast{background:none;border:0;padding:0;margin-top:auto}
+  .pc1 .syn .s .fx{display:none}
+  .pc1 .forecast .fc .pe{width:24px;height:24px}
+  .pc2{flex-wrap:nowrap}
+  .pc2 .bench{flex-wrap:nowrap;min-height:0;gap:4px}
+  .pc2 .bench .slot,.pc2 .bench .ucard{flex:1 1 0;min-width:0;max-width:62px;min-height:54px;height:auto;font-size:10px}
+  .pc2 .benchBox{background:none;border:0;padding:0;flex:none}
+  .pc2 .info{background:none;border:0;padding:6px 0 0;flex:1 1 auto;min-height:0;max-height:150px;overflow:auto}
+  .pc3{display:grid;grid-template-columns:1fr 1fr;align-content:start}
+  .pc3 .btn{padding:9px 4px;font-size:13px;flex:none}
+  .pc3 #bAuto,.pc3 #bShop{grid-column:auto}
+  .pc3 #bGo{grid-column:1/-1;padding:14px;font-size:16px}
+  .actions.inBattle{display:flex;flex-direction:column}
+  .actions.inBattle > .btn.sk{flex:1 1 auto}
+  .pc2 .bench .slot{font-size:0}
+}
+@media (min-width:900px) and (max-height:720px){   /* 낮은 PC 화면: 화면 폭에 맞추고 아래는 스크롤 */
+  #app{height:auto;min-height:100vh}
+  #stage,#panel{width:min(100%,860px)}
 }
 
 .syn .s{cursor:pointer}
@@ -241,3 +289,13 @@ textarea.inp{min-height:64px;resize:vertical;font-size:12px}
   .box.title .titleRow{gap:4px}
   .box.title .titleRow .btn{font-size:10px;padding:8px 1px}
 }
+
+/* ---- 캠페인 ---- */
+.box.title .regionLine{margin:0 0 12px;font-size:12px;color:var(--sub);line-height:1.5}
+.box.title .regionLine b{color:var(--gold)}
+.newUnits{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 10px}
+.newUnits .nu{display:flex;flex-direction:column;align-items:center;gap:2px;width:84px;padding:6px 4px;border-radius:10px;background:rgba(255,255,255,.07);font-size:12px}
+.newUnits .nu img{width:44px;height:auto}
+.newUnits .nu small{font-size:10px;color:var(--sub);text-align:center}
+.nextRegion{margin:4px 0 10px;text-align:center;font-size:13px}
+.aw{color:#c9a8ff}.aw.off{color:var(--sub);opacity:.75}
