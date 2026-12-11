@@ -102,6 +102,31 @@ button{font:inherit;color:inherit;cursor:pointer}
 .card .nm{margin-top:2px}
 #hud .ctrl{align-items:center}
 .forecast{line-height:1.9}
+/* UI 다이어트: 정보 박스·시너지·예보·하단 버튼 */
+.info:empty{display:none}
+.syn{align-items:center}
+.synOff{display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.syn .s.off{padding:1px 6px;font-size:12px;opacity:.55;border-radius:8px;display:inline-flex;align-items:center;gap:2px}
+.syn .s.off.part{opacity:.9}
+.syn .s.off i{font-style:normal;font-size:10px;color:var(--sub)}
+#combos .cb.off{border-color:#7a6a3a;color:var(--gold);opacity:.8;padding:1px 7px}
+#combos .cb.off i{font-style:normal;font-size:11px;margin-left:2px}
+.forecast{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.2}
+.forecast .fc{display:inline-flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1px 6px 1px 2px;cursor:pointer}
+.forecast .fc .pe{width:28px;height:28px;margin:0}
+.forecast .fc i{font-style:normal;font-weight:800;font-size:12px;color:var(--txt)}
+.forecast .fc.boss{border-color:#ff8a8a;background:#3a2230}
+.forecast .fc.env{padding:1px 6px;font-size:16px}
+.shop{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.shopItem{display:flex;align-items:center;gap:10px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--txt)}
+.shopItem .em{font-size:26px}
+.shopItem .tx{flex:1;display:flex;flex-direction:column}
+.shopItem .tx small{color:var(--sub);font-size:12px}
+.shopItem .pr{font-weight:800;color:var(--gold)}
+.shopItem.on{border-color:var(--gold)}
+.shopItem:disabled{opacity:.45}
+#bShop.on{border-color:var(--gold)}
+.actions #bGo{flex:1 1 100%;padding:12px}
 @media (min-width:900px){
   #app{height:100vh;max-height:860px;padding:8px;gap:8px}
   #main{flex-direction:row;align-items:flex-start;gap:8px;flex:1;min-height:0}

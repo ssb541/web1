@@ -135,7 +135,7 @@
     $('bench').innerHTML = ''; $('benchCount').textContent = ''; $('forecast').innerHTML = '';
     $('info').innerHTML = ''; $('actions').classList.remove('inBattle');
     $('bPause').textContent = '⏸'; $('bPause').classList.remove('on'); $('bPause').disabled = true;
-    ['bAuto', 'bSnack', 'bMore', 'bSlot', 'bBoost', 'bRelic', 'bGo', 'bSk0', 'bSk1'].forEach(id => { const el = $(id); if (el) el.disabled = true; });
+    ['bAuto', 'bShop', 'bMore', 'bSlot', 'bGo', 'bSk0', 'bSk1'].forEach(id => { const el = $(id); if (el) el.disabled = true; });
   }
   function goTitle() {
     side = null; B = null; sel = null; paused = false; G = null;
@@ -540,6 +540,7 @@
 
   $('combos').addEventListener('click', (ev) => {
     const el = ev.target.closest('.cb'); if (!el) return;
+    if (el.dataset.cbs) { toast('진행 중인 조합: ' + M.comboInfo(G).filter(c => c.n > 0 && !c.on).map(c => `${c.name} ${c.n}/${c.keys.length}`).join(' · ')); return; }
     const c = M.COMBOS.find(x => x.id === el.dataset.cb); if (!c) return;
     toast(`${c.name}: ${c.keys.map(k => UNITS[k].name).join(' + ')} → ${c.text}`);
   });
@@ -549,12 +550,30 @@
     const owners = Object.keys(UNITS).filter(k => UNITS[k].tags.includes(el.dataset.tag)).map(k => UNITS[k].name).join(', ');
     toast(`${el.dataset.tag} (${S.th.join('·')}명): ${S.text.join(' / ')} — ${owners}`);
   });
+  $('forecast').addEventListener('click', (ev) => { const el = ev.target.closest('.fc'); if (el) toast(el.dataset.n); });
   $('bAuto').onclick = () => { if (G.phase !== 'prep') return; M.autoArrange(G); sel = null; sfx('click'); refresh(); };
-  $('bSnack').onclick = () => {
-    if (G.phase !== 'prep') return;
-    if (G.snack) { G.snack = false; G.gold += 4; } else if (G.gold >= 4) { G.gold -= 4; G.snack = true; } else { toast('골드가 부족해요'); return; }
-    sfx('click'); refresh();
-  };
+  // 🛠 현장 지원(상점): 간식 · 현장 강화 · 비품 구매를 한 곳에 모았어요
+  function showShop() {
+    if (!G || G.phase !== 'prep') return;
+    const boostMax = (G.boost || 0) >= M.BOOST_MAX, relicLeft = M.relicBuyPool(G).length;
+    const items = [
+      { id: 'snack', em: '🍱', nm: G.snack ? '간식 준비됨' : '간식', ds: '이번 전투 공격력 +15%', pr: G.snack ? '취소 +4💰' : '4💰', dis: !G.snack && G.gold < 4, on: G.snack },
+      { id: 'boost', em: '🛠', nm: `현장 강화 ${G.boost || 0}단계`, ds: '팀 전체 공격·체력 +5% (영구)', pr: boostMax ? '최대' : M.boostCost(G) + '💰', dis: boostMax || G.gold < M.boostCost(G) },
+      { id: 'relic', em: '🎁', nm: '비품 구매', ds: relicLeft ? '무작위 비품 1개 (영구)' : '모두 모았어요', pr: relicLeft ? M.RELIC_BUY_COST + '💰' : '완성', dis: !relicLeft || G.gold < M.RELIC_BUY_COST },
+    ];
+    openModal(`<h2>🛠 현장 지원</h2><p class="sub">보유 💰 <b>${G.gold}</b></p>
+      <div class="shop">${items.map(it => `<button class="shopItem ${it.on ? 'on' : ''}" data-id="${it.id}" ${it.dis ? 'disabled' : ''}><span class="em">${it.em}</span><span class="tx"><b>${it.nm}</b><small>${it.ds}</small></span><span class="pr">${it.pr}</span></button>`).join('')}</div>
+      <div class="row"><button class="btn" id="mShopClose">닫기</button></div>`);
+    box.querySelectorAll('.shopItem').forEach(b => b.onclick = () => {
+      const id = b.dataset.id;
+      if (id === 'snack') { if (G.snack) { G.snack = false; G.gold += 4; } else if (G.gold >= 4) { G.gold -= 4; G.snack = true; } sfx('click'); }
+      else if (id === 'boost') { const r = M.buyBoost(G); if (!r.ok) { toast('살 수 없어요'); return; } sfx('hire'); toast(`현장 강화 ${r.boost}단계! 팀 전체 공격·체력 +${r.boost * 5}%`); }
+      else { const r = M.buyRelic(G); if (!r.ok) { toast('살 수 없어요'); return; } sfx('hire'); toast(`${RELICS[r.key].name} 획득! (${RELICS[r.key].desc})`); }
+      refresh(); showShop();
+    });
+    $('mShopClose').onclick = () => closeModal();
+  }
+  $('bShop').onclick = showShop;
   $('bSlot').onclick = () => {
     if (G.phase !== 'prep') return;
     const r = M.buySlot(G);
@@ -567,25 +586,13 @@
     G.gold -= 3; G.draftsLeft = 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3));
   };
   $('bGo').onclick = startBattle;
-  $('bBoost').onclick = () => {
-    if (G.phase !== 'prep') return;
-    const r = M.buyBoost(G);
-    if (!r.ok) { toast(r.why === 'max' ? '현장 강화가 최대 단계예요' : `골드가 부족해요 (${M.boostCost(G)}💰 필요)`); return; }
-    sfx('hire'); toast(`현장 강화 ${r.boost}단계! 팀 전체 공격·체력 +${r.boost * 5}%`); refresh();
-  };
-  $('bRelic').onclick = () => {
-    if (G.phase !== 'prep') return;
-    const r = M.buyRelic(G);
-    if (!r.ok) { toast(r.why === 'empty' ? '비품을 모두 모았어요' : `골드가 부족해요 (${M.RELIC_BUY_COST}💰 필요)`); return; }
-    sfx('hire'); toast(`${RELICS[r.key].name} 획득! (${RELICS[r.key].desc})`); refresh();
-  };
   $('bPause').onclick = () => togglePause();
   $('bHome').onclick = () => { sfx('click'); askQuit(); };
   function campFc() {
     const P = M.campPos(G);
-    if (!P) return G.day % 3 === 0 ? ' · <b>⚠️ 보스 등장</b>' : '';
+    if (!P) return G.day % 3 === 0 ? '<span class="fc boss" data-n="보스 등장">⚠️<i>보스</i></span>' : '';
     const bn = (t) => ENEMIES[t] ? ENEMIES[t].name : '';
-    return (P.isFinal ? ` · <b>⚠️ 최종 보스: ${bn(P.st.boss)}</b>` : P.isMini ? ` · <b>⚠️ 중간 보스: ${bn(P.st.mini.type)}</b>` : '') + (P.env ? ` · <b>${P.env.emoji} ${P.env.name}</b>` : '');
+    return (P.isFinal ? `<span class="fc boss" data-n="최종 보스: ${bn(P.st.boss)}" title="최종 보스: ${bn(P.st.boss)}">${eImg(P.st.boss, 'pe')}<i>최종</i></span>` : P.isMini ? `<span class="fc boss" data-n="중간 보스: ${bn(P.st.mini.type)}" title="중간 보스: ${bn(P.st.mini.type)}">${eImg(P.st.mini.type, 'pe')}<i>중간</i></span>` : '') + (P.env ? `<span class="fc env" data-n="${P.env.emoji} ${P.env.name}: ${P.env.text || ''}" title="${P.env.name}">${P.env.emoji}</span>` : '');
   }
   function showHelp(back) {
     openModal(`<h2>❓ 게임 방법</h2><div class="sub">
@@ -630,15 +637,17 @@
     $('relicRow').innerHTML = G.relics.map(k => `<span title="${RELICS[k].name}: ${RELICS[k].desc}">${RELICS[k].emoji}</span>`).join('');
 
     // 시너지
-    $('syn').innerHTML = M.synergyInfo(G).map(s => {
-      const nxt = s.th[Math.min(s.lv, s.th.length - 1)];
-      const txt = s.lv > 0 ? s.text[s.lv - 1] : s.text[0];
-      return `<div class="s ${s.lv ? 'on' : ''}" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxt}${s.lv > 0 ? '<span class="fx"> · ' + txt + '</span>' : ''}</div>`;
-    }).join('');
+    // 발동한 시너지만 크게, 미달인 것은 작은 아이콘+숫자로 한 줄에 접어요
+    const syn = M.synergyInfo(G), nxtOf = (s) => s.th[Math.min(s.lv, s.th.length - 1)];
+    $('syn').innerHTML = syn.filter(s => s.lv > 0).map(s =>
+      `<div class="s on" data-tag="${s.tag}"><b>${(SYNERGY[s.tag].icon || '') + s.tag}</b> ${s.n}/${nxtOf(s)}<span class="fx"> · ${s.text[s.lv - 1]}</span></div>`).join('')
+      + `<div class="synOff">${syn.filter(s => !s.lv).map(s => `<span class="s off ${s.n ? 'part' : ''}" data-tag="${s.tag}" title="${s.tag} ${s.n}/${s.th[0]}">${SYNERGY[s.tag].icon || s.tag[0]}<i>${s.n}/${s.th[0]}</i></span>`).join('')}</div>`;
 
     // 특별 조합: 하나라도 갖춘 조합만 보여줘요
-    $('combos').innerHTML = M.comboInfo(G).filter(c => c.n > 0).sort((a, b) => b.on - a.on || b.n - a.n).map(c =>
-      `<div class="s cb ${c.on ? 'on' : ''}" data-cb="${c.id}"><b>${c.on ? '★ ' : ''}${c.name}</b> ${c.n}/${c.keys.length}${c.on ? '<span class="fx"> · ' + c.text + '</span>' : ''}</div>`).join('');
+    const cbs = M.comboInfo(G).filter(c => c.n > 0), cbPart = cbs.filter(c => !c.on);
+    $('combos').innerHTML = cbs.filter(c => c.on).map(c =>
+      `<div class="s cb on" data-cb="${c.id}"><b>★ ${c.name}</b><span class="fx"> · ${c.text}</span></div>`).join('')
+      + (cbPart.length ? `<div class="s cb off" data-cbs="1" title="${cbPart.map(c => c.name + ' ' + c.n + '/' + c.keys.length).join(' · ')}">★<i>${cbPart.length}</i></div>` : '');
 
     // 대기석
     const bench = M.benchUnits(G);
@@ -664,33 +673,24 @@
       const ib = $('iBench'); if (ib) { if (!u.pos) ib.remove(); else ib.onclick = () => { M.benchUnit(G, u.id); sel = null; refresh(); }; }
       $('iSell').onclick = () => { if (prep) { M.sell(G, u.id); sel = null; sfx('click'); refresh(); } };
     } else {
-      $('info').innerHTML = prep ?
-        '직원을 다른 직원 위로 <b>끌어다 놓으면 합성</b>(확률로 승급)! 직원을 <b>끌어서</b> 원하는 곳에 세우세요. (대기석 직원은 선택한 뒤 배치 구역을 눌러요) 전투가 시작되면 직원들이 <b>앞으로 달려 나가</b> 민원을 잡아요. 오른쪽에 설수록 민원과 먼저 만나요.' :
-        (G.phase === 'battle' ? '근무 중… 전투는 자동으로 진행돼요.' : '');
+      $('info').innerHTML = '';   // 조작법은 상단 ❓ 도움말에만 둡니다
     }
 
     // 예보
     if (G.wave && (prep || G.phase === 'draft')) {
-      const sm = M.waveSummary(G.wave).map(s => `${eImg(s.type, 'pe')}${ENEMIES[s.type].name} ×${s.n}`).join(' · ');
-      $('forecast').innerHTML = `<b>📋 오늘의 민원 예보</b> ${sm}${campFc()}`;
+      const sm = M.waveSummary(G.wave).map(s => `<span class="fc" data-n="${ENEMIES[s.type].name}" title="${ENEMIES[s.type].name}">${eImg(s.type, 'pe')}<i>×${s.n}</i></span>`).join('');
+      $('forecast').innerHTML = `<b>📋 예보</b>${sm}${campFc()}`;
     } else if (G.phase === 'battle' && B) {
       $('forecast').innerHTML = `<b>📋 진행</b> 처리 ${B.kills}건 · 남은 민원 ${B.enemies.length + B.queue.length}건 · 놓침 ${B.leaked}건`;
     }
 
     // 버튼
     $('bAuto').disabled = !prep;
-    $('bSnack').disabled = !prep; $('bSnack').classList.toggle('on', !!G.snack);
-    $('bSnack').textContent = G.snack ? '🍱 간식 준비됨 (취소)' : '🍱 간식 (4💰)';
+    $('bShop').disabled = !prep; $('bShop').classList.toggle('on', !!G.snack);
     $('bMore').disabled = !prep || G.gold < 3;
     const maxed = M.boardLimit(G) >= 9;
     $('bSlot').disabled = !prep || maxed || G.gold < M.slotCost(G);
     $('bSlot').textContent = maxed ? '🪑 자리 최대' : `🪑 자리+1 · ${M.slotCost(G)}💰`;
-    const boostMax = (G.boost || 0) >= M.BOOST_MAX;
-    $('bBoost').disabled = !prep || boostMax || G.gold < M.boostCost(G);
-    $('bBoost').textContent = boostMax ? '🛠 강화 최대' : `🛠 현장 강화 ${G.boost || 0}단계 · ${M.boostCost(G)}💰`;
-    const relicLeft = M.relicBuyPool(G).length;
-    $('bRelic').disabled = !prep || !relicLeft || G.gold < M.RELIC_BUY_COST;
-    $('bRelic').textContent = relicLeft ? `🎁 비품 구매 · ${M.RELIC_BUY_COST}💰` : '🎁 비품 완성';
     $('bGo').disabled = !prep;
     $('bPause').disabled = G.phase !== 'battle';
     if (G.phase !== 'battle') { paused = false; $('bPause').textContent = '⏸'; $('bPause').classList.remove('on'); }
