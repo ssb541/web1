@@ -15,14 +15,14 @@
     fitRes(true);
   }
   // 화면 해상도: 실제 보이는 크기(×기기 배율)에 맞춰 캔버스 픽셀 수를 키워 또렷하게 그립니다
-  let RS = 1, BG = null;
+  let RS = 1, BG = null, BGth = 0;   // BGth: 현재 배경 테마(단지별)
   function fitRes(force) {
     const cssW = cv.clientWidth || VIEW.w, dpr = Math.min(2, window.devicePixelRatio || 1);
     const want = Math.max(1, Math.min(2.5, Math.round(cssW * dpr / VIEW.w * 4) / 4));
     const cw = Math.round(VIEW.w * want), ch = Math.round(VIEW.h * want);
     if (!force && want === RS && cv.width === cw) return;
     RS = want; cv.width = cw; cv.height = ch;
-    BG = ART.makeBackground(W, H, LANES, null, DOORX, RS);
+    BG = ART.makeBackground(W, H, LANES, null, DOORX, RS, BGth);
   }
   applyView(); window.addEventListener('resize', applyView);
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -43,26 +43,9 @@
   const wins = () => Number(store.get('mw_wins') || 0);
 
   /* ---------------- 소리 ---------------- */
-  let ac = null;
-  function sfx(kind) {
-    if (muted) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      const t = ac.currentTime;
-      const tone = (f, d, type, v, at) => {
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = type || 'square'; o.frequency.value = f; o.connect(g); g.connect(ac.destination);
-        g.gain.setValueAtTime(v || 0.05, t + (at || 0)); g.gain.exponentialRampToValueAtTime(0.0001, t + (at || 0) + d);
-        o.start(t + (at || 0)); o.stop(t + (at || 0) + d + 0.02);
-      };
-      if (kind === 'hire') { tone(523, .1, 'triangle', .08); tone(784, .15, 'triangle', .08, .09); }
-      else if (kind === 'click') tone(440, .05, 'triangle', .05);
-      else if (kind === 'start') { tone(330, .1, 'square', .06); tone(440, .1, 'square', .06, .1); tone(660, .2, 'square', .06, .2); }
-      else if (kind === 'win') { [523, 659, 784, 1046].forEach((f, i) => tone(f, .18, 'triangle', .08, i * .1)); }
-      else if (kind === 'lose') { [392, 330, 262, 196].forEach((f, i) => tone(f, .22, 'sawtooth', .06, i * .14)); }
-      else if (kind === 'leak') tone(150, .15, 'sawtooth', .07);
-    } catch (e) { /* 소리 실패는 무시 */ }
-  }
+  // 효과음·BGM 은 sound.js(Web Audio 신스)가 담당합니다. 음소거 버튼과 연동됩니다
+  const sfx = (kind) => { try { SND.play(kind); } catch (e) { /* 무시 */ } };
+  SND.setMuted(muted);
 
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.hidden = false;
@@ -248,12 +231,12 @@
       if (b.hasAttribute('disabled')) { toast('자리가 부족해요'); return; }
       const k = b.dataset.k; const r = M.hire(G, k);
       if (!r.ok) { toast('자리가 부족해요'); return; }
-      sfx('hire'); G.draftsLeft--;
+      sfx(r.merged ? 'evolve' : 'hire'); G.draftsLeft--;
       toast(r.merged ? `${M.unitName(k, 0, r.merged.star)} ${stars(r.merged.star)} 진화!` : `${UNITS[k].name} 입사!`);
       closeModal(); refresh(); afterPick();
     });
     $('mReroll').onclick = () => { if (G.gold >= 2) { G.gold -= 2; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3), true); } };
-    $('mSkip').onclick = () => { G.gold += 3; G.draftsLeft--; sfx('click'); closeModal(); refresh(); afterPick(); };
+    $('mSkip').onclick = () => { G.gold += 3; G.draftsLeft--; sfx('gold'); closeModal(); refresh(); afterPick(); };
   }
   function afterPick() {
     G.rr = 0;
@@ -305,7 +288,7 @@
       renderOver();
       return;
     }
-    sfx('win'); refresh();
+    sfx('win'); setTimeout(() => sfx('gold'), 650); refresh();
     const stage = M.stageForDay(G.day);
     openModal(`
       <div class="title-art">🎉</div>
@@ -472,7 +455,7 @@
         <p class="sub center">같은 직원 둘을 합치면 <b>100% 확정</b>으로 ${stars(m.to)} 진화해요! (능력치 ×${M.starMul(m.to).toFixed(1)}${m.to >= 4 ? ' · 공속·사거리·스킬 대폭 강화 + 전용 스킬' : ''})</p>
         <div class="row"><button class="btn go" id="mgo">⭐ 진화하기</button><button class="btn" id="mno">취소</button></div>`);
       $('mno').onclick = () => { closeModal(); refresh(); };
-      $('mgo').onclick = () => { const u = M.mergeStar(G, aId, bId); sel = u ? u.id : null; sfx('win'); closeModal(); refresh(); toast(u ? `${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)} 진화!` : '진화 실패'); };
+      $('mgo').onclick = () => { const u = M.mergeStar(G, aId, bId); sel = u ? u.id : null; sfx('evolve'); closeModal(); refresh(); toast(u ? `${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)} 진화!` : '진화 실패'); };
       return;
     }
     const cards = m.cards.map(c => `<div class="mc g${c.grade}"><b>${M.gradeName(m.a.key, c.grade)}</b><span>${Math.round(c.p * 1000) / 10}%</span></div>`).join('');
@@ -498,7 +481,7 @@
     openModal(`<h2>${failed ? '😅 아쉽지만 B급' : pick.grade >= 3 ? '🌟 대박!!' : '🎉 승급!'}</h2>
       <div class="center">${pImg(pick.key, 'pt big')}<p>${gTag(pick.key, pick.grade)} ${stars(star || 1)}</p></div>
       <div class="row"><button class="btn go" id="mok">확인</button></div>`);
-    sfx(failed ? 'click' : 'win');
+    sfx(failed ? 'click' : 'evolve');
     $('mok').onclick = () => { closeModal(); refresh(); };
   }
 
@@ -522,7 +505,7 @@
     }
     const cur = selUnit();
     if (cur && inZone(p)) {
-      if (M.placeUnit(G, cur.id, p.x, p.y)) { sfx('click'); } else toast(`배치 인원 한도예요 (${M.boardUnits(G).length}/${M.boardLimit(G)})`);
+      if (M.placeUnit(G, cur.id, p.x, p.y)) { sfx('place'); } else toast(`배치 인원 한도예요 (${M.boardUnits(G).length}/${M.boardLimit(G)})`);
     } else sel = null;
     refresh();
   });
@@ -539,7 +522,7 @@
     if (u && u.pos) {
       const tgt = drag.moved ? G.roster.find(o => o.pos && o.id !== u.id && Math.hypot(o.pos.x - u.pos.x, o.pos.y - u.pos.y) < 34) : null;
       if (tgt) { u.pos = drag.sp; drag = null; showMerge(u.id, tgt.id); return; }
-      if (drag.moved) { M.placeUnit(G, u.id, u.pos.x, u.pos.y); sfx('click'); }
+      if (drag.moved) { M.placeUnit(G, u.id, u.pos.x, u.pos.y); sfx('place'); }
       else if (drag.wasSel) sel = null;
     }
     drag = null; refresh();
@@ -549,7 +532,7 @@
     if (!G || G.phase !== 'prep') return;
     const card = ev.target.closest('.ucard');
     if (card && mergeFrom) { const f = mergeFrom, id = Number(card.dataset.id); mergeFrom = null; if (id !== f) { showMerge(f, id); return; } }
-    if (card) { const id = Number(card.dataset.id); sel = sel === id ? null : id; sfx('click'); refresh(); return; }
+    if (card) { const id = Number(card.dataset.id); sel = sel === id ? null : id; sfx('card'); refresh(); return; }
     const cur = selUnit();
     if (cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; sfx('click'); refresh(); }
   });
@@ -629,7 +612,7 @@
   }
   $('bHelp').onclick = () => showHelp();
   $('bSpeed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; $('bSpeed').textContent = 'x' + speed; };
-  $('bMute').onclick = () => { muted = !muted; store.set('mw_mute', muted ? '1' : '0'); $('bMute').textContent = muted ? '🔇' : '🔊'; };
+  $('bMute').onclick = () => { muted = !muted; SND.setMuted(muted); store.set('mw_mute', muted ? '1' : '0'); $('bMute').textContent = muted ? '🔇' : '🔊'; };
 
   /* ---------------- 패널 갱신 ---------------- */
   function unitCard(u) {
@@ -1208,6 +1191,15 @@
   }
 
   let lastFit = 0;
+  // 겨울 리조트 단지: 하늘에서 천천히 내리는 눈송이
+  function drawSnow(t) {
+    ctx.save(); ctx.fillStyle = '#fff';
+    for (let i = 0; i < 70; i++) {
+      const sp = 22 + (i % 7) * 7, x = ((i * 137.5) % W + Math.sin(t * .7 + i) * 14 + W) % W, y = ((i * 53 + t * sp) % (H + 20)) - 10, s = 1.5 + (i % 3) * 1.1;
+      ctx.globalAlpha = .55 + (i % 4) * .12; ctx.fillRect(Math.round(x), Math.round(y), s, s);
+    }
+    ctx.restore();
+  }
   function draw(ts) {
     const t = ts / 1000;
     if (ts - lastFit > 700) { lastFit = ts; fitRes(); }
@@ -1215,7 +1207,10 @@
     ctx.clearRect(0, 0, VIEW.w, VIEW.h);
     ctx.save(); ctx.translate(0, -VIEW.oy);
     if (shake > 0) { ctx.translate((Math.random() - .5) * shake * 14, (Math.random() - .5) * shake * 14); shake = Math.max(0, shake - 0.05); }
+    { const th = G && G.camp ? M.campPos(G).si % 5 : 0; if (th !== BGth) { BGth = th; BG = ART.makeBackground(W, H, LANES, null, DOORX, RS, th); } }
     ctx.drawImage(BG, 0, 0, W, H);
+    SND.bgm(G && G.phase === 'battle' && B && !B.over ? 'battle' : 'prep');
+    if (BGth === 3) drawSnow(t);
     const inPrep = G && (G.phase === 'prep' || G.phase === 'draft');
     buildLabelPlan();
     if (inPrep) {
@@ -1319,6 +1314,7 @@
       acc += dt * speed;
       let n = 0;
       while (acc >= 1 / 30 && n++ < 12) { M.stepBattle(B, 1 / 30); acc -= 1 / 30; if (B.over) break; }
+      if (B.snd && B.snd.length) { B.snd.splice(0, 40).slice(0, 8).forEach(k => sfx(k)); }   // 이번 프레임에 쌓인 전투 효과음 재생 (동시에 너무 많이 울리지 않게 제한)
       if (B.shake > 0) { shake = Math.max(shake, B.shake); B.shake = 0; }
       if (B.bcT > 0) shake = Math.max(shake, 0.3);
       updateSkills();

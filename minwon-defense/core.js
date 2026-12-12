@@ -191,7 +191,7 @@
     leak:    { name: '누수 좀비', emoji: '💧', hp: 55, spd: 36, atk: 5, itv: 1.0, reach: 38, cost: 14, size: 36, leak: 1, split: 'drip' },
     drip:    { name: '물귀신 꼬맹이', emoji: '🫧', hp: 16, spd: 52, atk: 3, itv: 1.0, reach: 34, cost: 0, size: 26, leak: 1 },
     call:    { name: '항의 전화 아줌마', emoji: '☎️', hp: 42, spd: 30, atk: 5, itv: 1.6, reach: 40, range: 150, cost: 14, size: 34, leak: 1 },
-    drunk:   { name: '진상 취객', emoji: '🍺', hp: 95, spd: 30, atk: 7, itv: 1.3, reach: 42, cost: 16, size: 38, leak: 1, sway: 1 },
+    drunk:   { name: '진상 취객', emoji: '🍺', hp: 95, spd: 30, atk: 7, itv: 1.3, reach: 42, cost: 16, size: 38, leak: 1, sway: 1, dodge: 1 },
     rider:   { name: '배달 라이더', emoji: '🛵', hp: 22, spd: 100, atk: 5, itv: 0.9, reach: 38, cost: 8, size: 34, leak: 1 },
     smoker:  { name: '베란다 흡연러', emoji: '🚬', hp: 40, spd: 32, atk: 4, itv: 1.5, reach: 40, range: 140, cost: 13, size: 36, leak: 1 },
     boss1:   { name: '악성 민원인', emoji: '😡', hp: 600, spd: 20, atk: 15, itv: 1.3, reach: 50, cost: 0, size: 68, leak: 3, boss: true, summon: 'noise', summonT: 5 },
@@ -534,12 +534,14 @@
     if (t === 'dog') return 8;
     return 99;
   }
+  const WAVE_MUL = 0.43;           // 웨이브 총량 배율 (기존의 약 43%)
+  const EN_HP_MUL = 2.4, EN_ATK_MUL = 0.7;   // 일반 민원: 체력 ×2.4, 공격력 ×0.7 (보스 제외)
   function makeWave(day, G) { if (G && G.camp) return withStream(G, 'w' + G.day, () => makeWave0(effDay(G), campPos(G))); return withStream(G, 'w' + day, () => makeWave0(day)); }
   function makeWave0(day, P) {
     const isBoss = P ? (P.isMini || P.isFinal) : day % 3 === 0;
     const POOL = P ? campPool(P) : WAVE_POOL, costOf = (t) => t === 'dog' ? 5 : ENEMIES[t].cost;
     const ed = day > FINAL_DAY ? FINAL_DAY + (day - FINAL_DAY) * 0.55 : day;   // 무한 모드 물량 폭증을 완만하게
-    let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1);
+    let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1) * WAVE_MUL;   // 소수 정예: 물량은 줄이고 한 마리 한 마리를 단단하게
     const list = [], used = {};
     const opts = () => POOL.filter(([t, w]) => w > 0 && costOf(t) <= budget && (used[t] || 0) < waveCap(t, day));
     const add = (t) => { list.push(t); budget -= costOf(t); used[t] = (used[t] || 0) + 1; };
@@ -555,7 +557,7 @@
       for (const x of o) { r -= x[1]; if (r <= 0) { t = x[0]; break; } }
       add(t);
     }
-    const span = 18 + day * 1.5;
+    const span = 26 + day * 1.8;   // 접수 간격을 넉넉하게 벌려 겹침을 줄입니다
     const sp = list.map(type => ({ t: 1.5 + rnd() * span, type, row: ri(0, 2) }));
     if (P) { if (P.isFinal) sp.push({ t: 3, type: P.st.boss, row: 1 }); else if (P.isMini) sp.push({ t: 3, type: P.st.mini.type, row: 1, hp: P.st.mini.hp }); }
     else if (isBoss) sp.push({ t: 3, type: BOSS_ORDER[(day / 3 - 1) % 4], row: 1 });
@@ -663,6 +665,7 @@
   // 예약 실행 (연타·시간차 이펙트용)
   function sched(B, delay, fn) { (B.sched = B.sched || []).push({ at: B.t + delay, fn }); }
   function evoCast(B, u, tier) {
+    snd(B, tier >= 5 ? 'skill5' : 'skill');
     const f = EVO_FX[u.key] && EVO_FX[u.key][tier]; if (!f) return;
     const E = alive(B.enemies).filter(e => e.x <= SEE_X), A = alive(B.units);
     const name = EVO_SKILL[u.key][tier - 4], col = elCol(u.key);
@@ -759,16 +762,16 @@
 
   function spawnEnemy(B, type, row, x, noQueue, hpMul) {
     const d = ENEMIES[type], sc = enemyScale(B.day), ev = B.env || {};
-    const hp = ((B.hpOverride && B.hpOverride[type]) || d.hp * sc.hp) * (hpMul || 1);
+    const hp = ((B.hpOverride && B.hpOverride[type]) || d.hp * sc.hp * (d.boss ? 1 : EN_HP_MUL)) * (hpMul || 1);
     const e = {
       id: B.nextE++, type, row, x: x == null ? W + 30 : x, y: Math.max(ZONE.y0, Math.min(ZONE.y1, LANES[row] + ri(-45, 45))),
-      hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16) * (ev.spd || 1), atk: d.atk * sc.atk * (ev.atk || 1), itv: d.itv,
+      hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16) * (ev.spd || 1), atk: d.atk * sc.atk * (ev.atk || 1) * (d.boss ? 1 : EN_ATK_MUL), itv: d.itv,
       t: rnd() * d.itv, reach: d.reach, range: d.range || 0, slow: 1, slowT: 0, stunT: B.stunAll || 0,
       weakT: 0, markT: 0, burnT: 0, burnD: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
     B.enemies.push(e);
     if (B.stageType && type === B.stageType) B.bossSeen = true;
-    if (d.boss) B.hadBoss = true;   // 보스전이었는지 (격파 연출을 충분히 보여준 뒤 결과 창을 띄우는 데 사용)
+    if (d.boss) { B.hadBoss = true; snd(B, 'boss'); }   // 보스전이었는지 (격파 연출을 충분히 보여준 뒤 결과 창을 띄우는 데 사용)
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
     return e;
   }
@@ -830,9 +833,85 @@
   };
   function say(B, u, sk) { const a = SAYS[sk] || SAYS[u.key]; if (a) bubble(B, u, a[Math.floor(rnd() * a.length)]); }
 
+
+  // ---------- 효과음 이벤트 (core 는 소리를 내지 않고, 화면 쪽이 읽어 갑니다) ----------
+  const snd = (B, k) => { const a = B.snd || (B.snd = []); if (a.length < 40) a.push(k); };
+  const HITSND = { elec: 'zap', plumber: 'splash', cleaner: 'splash', purifier: 'splash', welder: 'fire', gardener: 'leaf' };
+
+  // ---------- 민원인 고유 스킬 ----------
+  const ESK = { noise: 6, parking: 7, leak: 6, call: 7, smoker: 6 };   // 쿨타임 기반 스킬 (초)
+  function knockUnit(B, u, e, v, t) { u.knockT = t; u.knockD = t; u.knockV = (u.x >= e.x ? 1 : -1) * v; }
+  function enemySkill(B, e, dt, U) {
+    const ty = e.type;
+    if (e.guardT > 0) e.guardT -= dt;
+    if (e.buffT > 0) e.buffT -= dt;
+    if (e.rushT > 0) e.rushT -= dt;
+    if (e.dashT > 0) e.dashT -= dt;
+    if (e.dodgeCd > 0) e.dodgeCd -= dt;
+    if (e.slideY != null) { const dy = e.slideY - e.y, st = 240 * dt; if (Math.abs(dy) <= st) { e.y = e.slideY; e.slideY = null; } else e.y += Math.sign(dy) * st; }
+    const vis = e.x <= SEE_X;
+    if (ty === 'rider' && e.dashT == null && e.x <= W - 10) {   // 등장 직후 급발진
+      e.dashT = 2.5; bubble(B, e, '급발진!!', '#ffd36b'); snd(B, 'rev');
+      vfx(B, { k: 'burst', x: e.x, y: e.y + 6, r: 50, col: '#ffd36b', n: 12, dur: .5 });
+    }
+    if (ty === 'parcel' && !e.rushed && vis && e.hp <= e.maxHp * 0.5) {   // 반 이하로 깎이면 재촉 질주
+      e.rushed = true; e.rushT = 3; bubble(B, e, '내 택배 내놔요!', '#ffd36b');
+      vfx(B, { k: 'ring', x: e.x, y: e.y + 10, r0: 8, r1: 54, col: '#ffd36b', dur: .4 });
+    }
+    const cd = ESK[ty]; if (!cd || !vis) return;
+    if (e.skT == null) e.skT = 2 + rnd() * 3;
+    e.skT -= dt; if (e.skT > 0) return;
+    const near = (r) => U.filter(u => !u.dead && Math.hypot(u.x - e.x, u.y - e.y) <= r);
+    let ok = false;
+    if (ty === 'noise') {   // 쿵쾅 파동
+      const t = near(105); if (t.length) {
+        ok = true; bubble(B, e, '쿵쾅쿵쾅!', '#ffb36b'); snd(B, 'thump');
+        t.forEach(u => { hurtUnit(B, u, e.atk * 0.6, null); knockUnit(B, u, e, 210, 0.6); });
+        vfx(B, { k: 'quake', x: e.x, y: e.y, r: 105, col: '#ffb36b' }); B.shake = Math.max(B.shake, 0.2);
+      }
+    } else if (ty === 'parking') {   // 차 빼!
+      const t = near(150).sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+      if (t) {
+        ok = true; bubble(B, e, '차 빼!!', '#ff9a7a'); snd(B, 'thump');
+        hurtUnit(B, t, e.atk * 0.5, null); knockUnit(B, t, e, 520, 0.5); e.guardT = 2.5;
+        vfx(B, { k: 'quake', x: t.x, y: t.y, r: 70, col: '#ff9a7a' }); vfx(B, { k: 'ring', x: e.x, y: e.y + 10, r0: 10, r1: 48, col: '#cfd6e0', dur: .5 });
+        B.shake = Math.max(B.shake, 0.25);
+      }
+    } else if (ty === 'leak') {   // 물바닥
+      const t = near(125); if (t.length) {
+        ok = true; bubble(B, e, '미끄러워~ 물바닥!', '#8fd8ff'); snd(B, 'splash');
+        t.forEach(u => { u.puddleT = 3; });
+        vfx(B, { k: 'splash', x: e.x, y: e.y, r: 125, col: '#7fd0ff' });
+      }
+    } else if (ty === 'call') {   // 민원 폭주
+      const t = alive(B.enemies).filter(o => o !== e && !o.dead && o.x <= SEE_X + 40 && Math.hypot(o.x - e.x, o.y - e.y) <= 170);
+      if (t.length) {
+        ok = true; bubble(B, e, '다들 같이 항의해요!', '#ff8ac0'); snd(B, 'ring');
+        t.concat([e]).forEach(o => { o.buffT = 4; vfx(B, { k: 'ring', x: o.x, y: o.y + 10, r0: 6, r1: 34, col: '#ff8ac0', dur: .45 }); });
+      }
+    } else if (ty === 'smoker') {   // 연기 뿜기
+      const t = U.filter(u => !u.dead).sort((a, b) => b.range - a.range)[0];
+      if (t) {
+        ok = true; bubble(B, e, '후우~ 연기 뿜기', '#cfcfcf'); snd(B, 'puff');
+        t.smokeT = 2.5; addFx(B, t.x, t.y - 50, '연기 자욱…', '#cfcfcf');
+        vfx(B, { k: 'rain', x: t.x, y: t.y - 30, sym: '💨', col: '#bdbdbd', n: 6, dur: 1.0 });
+        vfx(B, { k: 'burst', x: e.x, y: e.y - 10, r: 40, col: '#cfcfcf', n: 10, dur: .5 });
+      }
+    }
+    e.skT = ok ? cd : 0.6;
+  }
+
   function hitEnemy(B, e, dmg, src, noProc) {
     if (e.dead || e.x > SEE_X) return;   // 화면 밖 민원은 투사체·화상·스킬 모두 맞지 않습니다
+    if (src && ENEMIES[e.type].dodge && !(e.dodgeCd > 0) && rnd() < 0.2) {   // 진상 취객: 비틀 회피 (피해 무효 + 옆 레인으로)
+      e.dodgeCd = 0.6; e.slideY = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + (rnd() < 0.5 ? -1 : 1) * 46));
+      if (Math.abs(e.slideY - e.y) < 12) e.slideY = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + 46 * (e.y > (ZONE.y0 + ZONE.y1) / 2 ? -1 : 1)));
+      addFx(B, e.x, e.y - 34, '비틀~ 회피!', '#ffe08a'); bubble(B, e, '딸꾹! 안 아프다~', '#ffe08a'); snd(B, 'dodge');
+      vfx(B, { k: 'burst', x: e.x, y: e.y, r: 34, col: '#ffe08a', n: 8, dur: .4 }); return;
+    }
     if (e.markT > 0) dmg *= 1.3;
+    if (e.guardT > 0) dmg *= 0.5;   // 주차 분쟁 아저씨: 방어 태세
+    if (src && src.maxHp) snd(B, HITSND[src.key] || (ATK[src.key] && ATK[src.key].melee ? 'thud' : 'tick'));
     let crit = false;
     if (!noProc && src && src.maxHp && src.crit && rnd() < src.crit) { dmg *= 1.8; crit = true; }
     const before = e.hp; B.dmg += Math.min(before, dmg); if (src && src.maxHp) src.dmg = (src.dmg || 0) + Math.min(before, dmg);
@@ -872,6 +951,7 @@
     }
     B.vfx.push({ k: 'spark', x: e.x, y: e.y - 10, col: '#ffe9a8', s: (e.id * 131) % 997, dur: .42, t: 0 });
     if (d0.boss) B.shake = Math.max(B.shake, 0.6);
+    snd(B, 'redeem');
     if (src) { src.kills++; if (hasSk(src, 'rookie')) src.atk += 0.7 * starMul(src.star); }
     const d = d0;
     if (d.split) for (let i = 0; i < 2; i++) { const s = spawnEnemy(B, d.split, e.row, e.x + (i ? 18 : -18), true); s.y = e.y + (i ? 10 : -10); }
@@ -1010,7 +1090,9 @@
       if (u.shieldT > 0) { u.shieldT -= dt; if (u.shieldT <= 0) u.shield = 0; }
       if (u.buffT > 0) u.buffT -= dt;
       if (u.coffeeT > 0) u.coffeeT -= dt;
-      const sp = u.spdMul * (u.buffT > 0 ? 1.35 : 1) * (u.coffeeT > 0 ? 1.3 : 1);
+      if (u.puddleT > 0) u.puddleT -= dt;
+      if (u.smokeT > 0) u.smokeT -= dt;
+      const sp = u.spdMul * (u.buffT > 0 ? 1.35 : 1) * (u.coffeeT > 0 ? 1.3 : 1) * (u.puddleT > 0 ? 0.8 : 1) * (u.smokeT > 0 ? 0.75 : 1);
       u.t -= dt * sp;
       u.skills.forEach(k => {
         k.cd -= dt;
@@ -1025,12 +1107,16 @@
         if (castSkill(B, u, k.k)) {
           k.cd = k.cdMax; say(B, u, k.k);
           if (u.star >= 4 && k.k === u.key) evoCast(B, u, Math.min(5, u.star));
-          else { (B.cutins = B.cutins || []).push({ u, text: UNITS[k.k].skill, col: elCol(k.k), t: 0, dur: .9, tier: 1 }); u.jump = 0.4; }
+          else { (B.cutins = B.cutins || []).push({ u, text: UNITS[k.k].skill, col: elCol(k.k), t: 0, dur: .9, tier: 1 }); u.jump = 0.4; snd(B, 'skill'); }
           B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15);
           vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 });
         } else k.cd = 0.4;
       });
       if (u.dash > 0) { u.dash -= dt; if (u.dash <= 0) u.dash = 0; }
+      if (u.knockT > 0) {   // 민원인 스킬에 밀려나는 중
+        u.knockT -= dt; u.moving = false; u.x += u.knockV * Math.max(0, u.knockT / u.knockD) * dt * 1.6;
+        u.x = Math.max(DOORX + 24, Math.min(CHASE_X, u.x)); return;
+      }
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
       E.forEach(e => {
@@ -1055,7 +1141,8 @@
         if (at) {
           u.t = u.itv; u.anim = 0.24; if (at.x !== u.x) u.face = at.x > u.x ? 1 : -1;
           const a = ATK[u.key];
-          if (a.melee) {
+          if (u.smokeT > 0 && rnd() < 0.2) { addFx(B, u.x, u.y - 40, '빗나감', '#cfcfcf'); }
+          else if (a.melee) {
             const style = a.fx || 'slash';
             u.dash = 0.16; u.dashDir = u.face;   // 돌진 반동
             vfx(B, { k: 'melee', style, x: u.x + u.face * 22, y: u.y - 6, face: u.face, col: HITCOL[u.key], dur: style === 'mop' ? .32 : .26, s: u.id * 37 });
@@ -1074,7 +1161,7 @@
     B.units.forEach(u => { if (u.dead) u.deadT = (u.deadT || 0) + dt; });
 
     // 민원: 가까운 직원을 발견하면 쫓아가 공격하고, 아니면 관리사무소(왼쪽)로 걸어갑니다
-    const U = alive(B.units);
+    const U = alive(B.units), load = {};
     E.forEach(e => {
       if (e.dead) return;
       const d = ENEMIES[e.type];
@@ -1090,6 +1177,7 @@
         if (e.summonT <= 0) { e.summonT = d.summonT; const s2 = spawnEnemy(B, d.summon, ri(0, 2), e.x - 10); s2.fromBoss = true; s2.y = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + ri(-40, 40))); }
       }
       e.t -= dt;
+      enemySkill(B, e, dt, U);
       if (d.hop) {   // 쿵쿵따: 불쑥불쑥 다른 줄로 뛰어 옮겨 다닙니다
         e.hopT = (e.hopT == null ? 1.5 : e.hopT) - dt;
         if (e.hopT <= 0) { e.hopT = 2.2 + rnd() * 1.4; const cand = alive(B.units); if (cand.length) { e.hopY = Math.max(ZONE.y0, Math.min(ZONE.y1, pick(cand).y)); vfx(B, { k: 'ring', x: e.x, y: e.y + 10, r0: 8, r1: 46, col: '#ffd0a0', dur: .3 }); } }
@@ -1098,12 +1186,17 @@
       }
       // 직원이 살아있는 한 민원은 항상 가장 가까운 직원을 쫓아가 공격합니다 (무시하고 지나가지 않음)
       let tu = null, bd = 1e9;
-      U.forEach(u => { if (u.dead) return; const dd = Math.hypot(u.x - e.x, u.y - e.y); if (dd < bd) { bd = dd; tu = u; } });
+      // 한 직원에게 몰리지 않게: 이미 여럿이 노리는 직원은 조금 멀게 취급합니다
+      let bs = 1e9;
+      U.forEach(u => { if (u.dead) return; const dd = Math.hypot(u.x - e.x, u.y - e.y), sc = dd + (load[u.id] || 0) * 34; if (sc < bs) { bs = sc; bd = dd; tu = u; } });
+      if (tu) load[tu.id] = (load[tu.id] || 0) + 1;
+      if (e.back > 0) { e.back -= dt; e.x = Math.min(SEE_X, e.x + 70 * dt); e.moving = true; return; }   // 때린 뒤 살짝 물러나는 밀고 당기기
       const atkR = e.range || e.reach;
       e.moving = false;
       if (tu && bd <= atkR && e.x <= SEE_X) {   // 화면 안으로 들어온 뒤에만 공격 (양쪽 모두 보이는 곳에서 싸움)
         if (e.t <= 0) {
-          e.t = e.itv; e.anim = 0.26; const dmg = e.atk * (e.weakT > 0 ? 0.45 : 1);
+          e.t = e.itv; e.anim = 0.26; const dmg = e.atk * (e.weakT > 0 ? 0.45 : 1) * (e.buffT > 0 ? 1.2 : 1);
+          if (!e.range && !d.boss) e.back = 0.2;
           if (e.range) shoot(B, e, tu, 'wave', dmg, 420, 'e');
           else {
             hurtUnit(B, tu, dmg, e);
@@ -1111,7 +1204,7 @@
           }
         }
       } else {
-        const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : e.x > SEE_X + 30 ? 1.5 : 1) * (B.bcT > 0 ? 0.5 : 1);   // 화면 밖에서는 서둘러 입장
+        const v = e.spd * e.slow * dt * (e.x > W + 10 ? 3.2 : e.x > SEE_X + 30 ? 1.5 : 1) * (B.bcT > 0 ? 0.5 : 1) * (e.rushT > 0 ? 1.4 : 1) * (e.dashT > 0 ? 1 + 1.4 * (e.dashT / 2.5) : 1);   // 화면 밖에서는 서둘러 입장
         if (e.x > SEE_X) {   // 교전선 밖에서는 무조건 안쪽(왼쪽)으로 진입 — 경계선에서 서로 못 때리는 사각지대 제거
           e.x -= Math.max(v, 36 * dt);
         } else if (tu) {
@@ -1123,7 +1216,7 @@
         e.moving = true;
         e.y = Math.max(ZONE.y0 - 10, Math.min(ZONE.y1 + 10, e.y));
         if (!tu && e.x <= DOORX) {
-          e.dead = true; B.leaked++;
+          e.dead = true; B.leaked++; snd(B, 'leak');
           B.rep -= d.leak; addFx(B, DOORX + 20, e.y - 20, '평판 -' + d.leak, '#ff6b6b');
           if (d.steal) { B.goldLost += d.steal; addFx(B, DOORX + 20, e.y - 44, '-' + d.steal + '💰', '#ffd36b'); }
         }
