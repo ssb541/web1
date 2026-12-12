@@ -1023,13 +1023,13 @@
   // 굴복·갱생한 민원인: 고개 숙이고 땀 흘리며 사과하고, 단지 안쪽(왼쪽 출구)으로 얌전히 걸어 나감
   // (민원 도트는 원래 왼쪽을 보고 있어서 반전 없이 왼쪽으로 걸으면 자연스러워요)
   function drawExit(g, t) {
-    const base = ART.enemySize(g.type);
-    let size = base * .85;   // 순해지며 몸집이 한 뼘 작아짐
-    if (g.tamed) { const kk = easeIO(Math.min(1, g.t / .9)); size = lerp(base, ART.enemySize(g.type, 1.15), kk); }   // 목줄 찬 보스는 직원 크기까지 작아짐
-    const sc = size / 50, up = Math.max(0, sc - 1.15) * 34;
-    const hh = Math.max(22, (ART.enemyH ? ART.enemyH(g.type, g.tamed) : 74) * sc);
+    // 갱생하면 몸집이 한 뼘 작아지고, 목줄 찬 보스는 일반 민원인과 비슷한 크기까지 줄어듭니다
+    const baseH = ART.enemyTargetH(g.type, false), tameH = ART.enemyTargetH(g.type, true);
+    const kk = g.tamed ? easeIO(Math.min(1, g.t / .9)) : 0;
+    const kscale = g.tamed ? lerp(1, tameH / baseH, kk) : .88;
+    const hh = ART.enemyH(g.type, g.tamed) * kscale;
     ctx.save();
-    ctx.translate(g.x, g.y - up);
+    ctx.translate(g.x, g.y);
     // 험악한 붉은기 대신 부드러운 파스텔 후광
     const halo = ctx.createRadialGradient(0, -hh * .45, 2, 0, -hh * .45, hh * .95);
     halo.addColorStop(0, g.tamed ? 'rgba(196,255,216,.46)' : 'rgba(255,224,240,.42)');
@@ -1037,23 +1037,23 @@
     ctx.fillStyle = halo; ctx.beginPath(); ctx.ellipse(0, -hh * .42, hh * .92, hh * .82, 0, 0, 6.3); ctx.fill();
     ctx.rotate(-.13 - Math.sin(g.t * 9 + g.bob) * .015);   // 수그린 자세 + 종종걸음
     if ('filter' in ctx) ctx.filter = 'saturate(.42) brightness(1.12) contrast(.92)';   // 순해진 파스텔 톤
-    ART.enemy(ctx, g.type, 0, 0, size, t, { moving: true, seed: g.bob, tamed: g.tamed });
+    ART.enemy(ctx, g.type, 0, 0, 50, t, { moving: true, seed: g.bob, tamed: g.tamed, kscale });
     if ('filter' in ctx) ctx.filter = 'none';
     ctx.restore();
     // 머리 위 반짝이: 순해졌다는 표시
     for (let i = 0; i < 3; i++) {
       const ph = (g.t * 1.15 + i * .34) % 1, a = Math.sin(ph * Math.PI);
       if (a < .06) continue;
-      const sx = g.x + (i - 1) * hh * .46, sy = g.y - up - hh * (i === 1 ? 1.0 : .88) - ph * 10;
+      const sx = g.x + (i - 1) * hh * .46, sy = g.y - hh * (i === 1 ? 1.0 : .88) - ph * 10;
       ctx.save(); ctx.globalAlpha = a * .95;
       px(sx, sy, 4, '#fff8cc'); px(sx - 5, sy, 2, '#ffd9ef'); px(sx + 5, sy, 2, '#ffd9ef'); px(sx, sy - 5, 2, '#d8f6ff'); px(sx, sy + 5, 2, '#d8f6ff');
       ctx.restore();
     }
-    for (let i = 0; i < 2; i++) { const f = (g.t * 1.3 + i * .5) % 1; ctx.save(); ctx.globalAlpha = 1 - f; px(g.x + 10 + i * 9, g.y - up - hh * .85 + f * 16, 5, '#8fd8ff'); ctx.restore(); }   // 땀방울
+    for (let i = 0; i < 2; i++) { const f = (g.t * 1.3 + i * .5) % 1; ctx.save(); ctx.globalAlpha = 1 - f; px(g.x + 10 + i * 9, g.y - hh * .85 + f * 16, 5, '#8fd8ff'); ctx.restore(); }   // 땀방울
     if (g.msg && g.t < 1.9) {
       const a = g.t < .15 ? g.t / .15 : g.t > 1.6 ? Math.max(0, (1.9 - g.t) / .3) : 1;
       ctx.save(); ctx.globalAlpha = a; ctx.font = 'bold 13px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
-      const txt = g.msg.replace(/^"|"$/g, ''), w = ctx.measureText(txt).width + 18, h = 24, x = Math.max(w / 2 + 4, Math.min(VIEW.w - w / 2 - 4, g.x)), y = g.y - up - hh - 14 - (g.msgDy || 0) - Math.min(6, g.t * 10);
+      const txt = g.msg.replace(/^"|"$/g, ''), w = ctx.measureText(txt).width + 18, h = 24, x = Math.max(w / 2 + 4, Math.min(VIEW.w - w / 2 - 4, g.x)), y = g.y - hh - 14 - (g.msgDy || 0) - Math.min(6, g.t * 10);
       ctx.fillStyle = '#fffdf4'; ctx.strokeStyle = '#2b2540'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 10) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(g.x - 5, y + h / 2 - 1); ctx.lineTo(g.x, y + h / 2 + 8); ctx.lineTo(g.x + 6, y + h / 2 - 1); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -1061,14 +1061,44 @@
       ctx.fillStyle = '#2b2540'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y + 1); ctx.restore();
     }
   }
-  function drawBanner(b) {
-    if (b.t < 0) return;
-    const k = b.t / b.dur, a = k < .12 ? k / .12 : k > .8 ? (1 - k) / .2 : 1, sc = 1 + (k < .12 ? (1 - k / .12) * .4 : 0);
-    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.translate(VIEW.w / 2, 125); ctx.scale(sc, sc);
-    const grad = ctx.createLinearGradient(-VIEW.w / 2, 0, VIEW.w / 2, 0); grad.addColorStop(0, 'rgba(30,20,60,0)'); grad.addColorStop(.2, 'rgba(30,20,60,.85)'); grad.addColorStop(.8, 'rgba(30,20,60,.85)'); grad.addColorStop(1, 'rgba(30,20,60,0)');
-    ctx.fillStyle = grad; ctx.fillRect(-VIEW.w / 2, -30, VIEW.w, 60);
-    label(b.text, 0, -8, 24, '#ffe08a'); label(b.sub || '', 0, 16, 13, '#e6ddff');
+  /* ---------------- 상단 배너 ----------------
+   * ★5 스킬 배너가 여러 개 동시에 터져도 글자가 뭉개지지 않도록
+   * 최대 2개를 세로로 나눠 놓고, 나머지는 순서를 기다렸다가 차례로 보여 줍니다. */
+  const bannerState = { B: null, q: [], slots: [null, null], seen: new WeakSet() };
+  function bannerSlots(now) {
+    const s = bannerState, n = VIEW.oy > 0 ? 1 : 2;   // 좁은 화면은 한 개씩 차례로
+    if (!B) return [];
+    if (s.B !== B || s.slots.length !== n) { s.B = B; s.q = []; s.slots = new Array(n).fill(null); s.seen = new WeakSet(); }
+    B.banners.forEach(b => { if (b.t >= 0 && !s.seen.has(b)) { s.seen.add(b); s.q.push(b); } });
+    if (s.q.length > 4) s.q.splice(0, s.q.length - 4);   // 너무 밀린 배너는 버립니다
+    for (let i = 0; i < s.slots.length; i++) {
+      const cur = s.slots[i];
+      if (cur && now >= cur.start + cur.dur) s.slots[i] = null;
+      if (!s.slots[i] && s.q.length) { const b = s.q.shift(); s.slots[i] = { b, start: now, dur: Math.max(1.1, b.dur) }; }
+    }
+    return s.slots;
+  }
+  function drawBannerAt(b, p, y, k) {
+    const a = p < .12 ? p / .12 : p > .82 ? Math.max(0, (1 - p) / .18) : 1;
+    const sc = (1 + (p < .12 ? (1 - p / .12) * .3 : 0)) * k;
+    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.translate(VIEW.w / 2, y); ctx.scale(sc, sc);
+    const grad = ctx.createLinearGradient(-VIEW.w / 2, 0, VIEW.w / 2, 0); grad.addColorStop(0, 'rgba(30,20,60,0)'); grad.addColorStop(.16, 'rgba(30,20,60,.88)'); grad.addColorStop(.84, 'rgba(30,20,60,.88)'); grad.addColorStop(1, 'rgba(30,20,60,0)');
+    ctx.fillStyle = grad; ctx.fillRect(-VIEW.w / 2, -23, VIEW.w, 46);
+    label(b.text, 0, -6, 21, '#ffe08a'); label(b.sub || '', 0, 13, 12, '#e6ddff');
     ctx.restore();
+    return { y0: y - 23 * sc, y1: y + 23 * sc };
+  }
+  function drawBanners() {
+    if (!B || !G || (G.phase !== 'battle' && G.phase !== 'result' && G.phase !== 'over')) return [];
+    const now = B.t, narrow = VIEW.oy > 0;
+    const y0 = narrow ? 104 : 62;     // 좁은 화면은 잘려 보이는 위쪽을 피해 조금 내립니다
+    const out = [];
+    bannerSlots(now).forEach((sl, i) => {
+      if (!sl) return;
+      const p = (now - sl.start) / sl.dur; if (p < 0 || p >= 1) return;
+      out.push(drawBannerAt(sl.b, p, y0 + i * 52, i ? .84 : 1));
+    });
+    return out;
   }
   function drawZone(ts) {
     const picked = !!selUnit();
@@ -1080,6 +1110,97 @@
     label('민원이 오는 방향 ▶', 760 + k, 84, 15, '#fff');
   }
 
+  /* ---------------- 직원 이름표: 옆 유닛과 겹치지 않게 줄(lane)을 나눠 위로 쌓습니다 ---------------- */
+  const LBL = { lhGap: 2, laneGap: 13, padX: 3 };
+  let labelPlan = new Map(), labelBands = [];
+  const lblK = () => VIEW.w < 700 ? 1.35 : 1;   // 좁은 화면에서는 판이 작게 보여 글자를 키웁니다
+  const fontFor = (size) => `bold ${size}px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
+  function textW(text, size) { ctx.font = fontFor(size); return ctx.measureText(text).width; }
+  function cutText(text, size, maxW) {
+    if (textW(text, size) <= maxW) return text;
+    let t = text;
+    while (t.length > 1 && textW(t + '…', size) > maxW) t = t.slice(0, -1);
+    return t + '…';
+  }
+
+  // 이름(직급) 줄 + 별 줄 — 두 줄을 넘지 않게 합니다
+  function unitLines(u, showStar) {
+    const star = u.star || 1, k = lblK(), narrow = VIEW.w < 700, out = [];
+    const nm = star >= 4 ? M.starName(u.key, star) : (u.grade ? M.gradeName(u.key, u.grade) : '');
+    const starTxt = star >= 4 ? '★' + star : stars(star);   // 좁은 화면용 짧은 표기
+    const starFull = stars(star);
+    const starCol = star >= 5 ? '#ffd23f' : star >= 4 ? '#ffb9ff' : '#ffd36b';
+    if (nm && narrow) {
+      // 좁은 화면: 이름은 짧게 줄이고 별과 한 줄로 붙여 이름표가 판을 덮지 않게 합니다
+      out.push({ text: nm.replace(/\s+/g, '').slice(0, 3) + ' ' + starTxt, short: starTxt,
+        size: Math.round(11 * k), col: star >= 5 ? '#ffd23f' : '#e8c3ff' });
+      return out;
+    }
+    if (nm) out.push({
+      text: nm, short: nm.slice(0, Math.max(2, Math.ceil(nm.length / 2))),
+      size: Math.round(11 * k), col: star >= 5 ? '#ffd23f' : star >= 4 ? '#e8c3ff' : M.GRADES[u.grade].col,
+    });
+    if (star > 1 || showStar) out.push({
+      text: starFull, short: starTxt,
+      size: Math.round((star >= 4 ? 12 : 11) * k), col: starCol,
+    });
+    return out;
+  }
+  function buildLabelPlan() {
+    labelPlan = new Map();
+    const showStar = !!(G && (G.phase === 'prep' || G.phase === 'draft'));
+    const arr = [];
+    if (B && G && G.phase !== 'prep' && G.phase !== 'draft') B.units.forEach(u => { if (!u.dead) arr.push({ id: u.id, u, x: u.x, y: u.y - 4 }); });
+    else if (G) G.roster.forEach(u => { if (u.pos) arr.push({ id: u.id, u, x: u.pos.x, y: u.pos.y - 4 }); });
+    const items = arr.map(o => {
+      const lines = unitLines(o.u, showStar);
+      if (!lines.length) return null;
+      const w = Math.max.apply(null, lines.map(l => textW(l.text, l.size))) + LBL.padX * 2;
+      const wShort = Math.max.apply(null, lines.map(l => textW(l.short, l.size))) + LBL.padX * 2;
+      const h = lines.reduce((a, l) => a + l.size + LBL.lhGap, 0);
+      return { id: o.id, u: o.u, x: o.x, lines, w, wShort, h, bottom: o.y - 44 };
+    }).filter(Boolean);
+    // ★ 높은 직원(이름표가 긴 유닛)부터 자리를 잡고, 같은 급이면 왼쪽부터
+    items.sort((a, b) => (b.u.star - a.u.star) || (a.x - b.x));
+    const placed = [], lanes = VIEW.oy > 0 ? 2 : 3;
+    items.forEach(it => {
+      let best = null;
+      for (let lane = 0; lane < lanes && !best; lane++) {
+        const bottom = it.bottom - lane * LBL.laneGap;
+        const cand = { cx: it.x, x0: it.x - it.w / 2, x1: it.x + it.w / 2, y0: bottom - it.h, y1: bottom, lines: it.lines };
+        if (!placed.some(p => cand.x0 < p.x1 - 1 && cand.x1 > p.x0 + 1 && cand.y0 < p.y1 - 1 && cand.y1 > p.y0 + 1)) best = cand;
+      }
+      if (!best) {   // 자리가 없으면 이름을 줄여서 맨 위 줄에 놓습니다 (별은 그대로 보이게)
+        const bottom = it.bottom - (lanes - 1) * LBL.laneGap;
+        const lines = it.lines.map(l => Object.assign({}, l, { text: l.short }));
+        best = { cx: it.x, x0: it.x - it.wShort / 2, x1: it.x + it.wShort / 2, y0: bottom - it.h, y1: bottom, lines };
+      }
+      placed.push(best);
+      // 화면 밖으로 나가지 않게 가운데를 살짝 당깁니다
+      const half = (best.x1 - best.x0) / 2;
+      const cx = Math.max(half + 2, Math.min(VIEW.w - half - 2, best.cx));
+      let cur = best.y1, out = [];
+      for (let i = best.lines.length - 1; i >= 0; i--) { const l = best.lines[i]; cur -= l.size / 2; out.push({ text: l.text, x: cx, y: cur, size: l.size, col: l.col }); cur -= l.size / 2 + LBL.lhGap; }
+      labelPlan.set(it.id, out);
+    });
+  }
+  function flushLabels() {
+    if (!labelPlan.size) return;
+    labelPlan.forEach(list => {
+      if (!list.length) return;
+      // 이름표 뒤에 얇은 판을 깔아 도트 위에서도 읽히게 합니다
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      list.forEach(L => { if (labelBands.some(b => L.y > b.y0 - 3 && L.y < b.y1 + 3)) return; x0 = Math.min(x0, L.x - textW(L.text, L.size) / 2); x1 = Math.max(x1, L.x + textW(L.text, L.size) / 2); y0 = Math.min(y0, L.y - L.size / 2); y1 = Math.max(y1, L.y + L.size / 2); });
+      if (x1 <= x0) return;
+      ctx.save(); ctx.globalAlpha = .34; ctx.fillStyle = '#1b1630';
+      ART.rr(ctx, x0 - 4, y0 - 2, x1 - x0 + 8, y1 - y0 + 4, 4); ctx.fill(); ctx.restore();
+      list.forEach(L => {
+        if (labelBands.some(b => L.y > b.y0 - 3 && L.y < b.y1 + 3)) return;   // 배너 자리는 비워 둡니다
+        label(L.text, L.x, L.y, L.size, L.col);
+      });
+    });
+  }
+
   function drawUnit(u, x, y, ts, st) {
     const g = u.grade || 0, gc = M.GRADES[g].col;
     if (g) { // 등급 오라
@@ -1089,9 +1210,7 @@
     st.star = u.star;
     ART.person(ctx, u.key, x, y, ts / 1000, st);
     if (u.star >= 4) { ctx.save(); ctx.globalAlpha = .22 + .1 * Math.sin(ts / 200); const ec = M.elCol(u.key); ctx.fillStyle = u.star >= 5 ? '#ffd23f' : ec; ctx.beginPath(); ctx.ellipse(x, y + 38, 34, 11, 0, 0, 6.3); ctx.fill(); ctx.restore(); }
-    if (g) label(M.gradeName(u.key, g), x, y - 68, 11, gc);
-    if (u.star >= 4) label(M.starName(u.key, u.star), x, y - 80, 11, u.star >= 5 ? '#ffd23f' : '#e0b3ff');
-    if (u.star > 1 || st.showStar) label(stars(u.star), x, y - 54, u.star >= 4 ? 14 : 13, u.star >= 5 ? '#ffd23f' : u.star >= 4 ? '#ffb3ff' : '#ffd36b');
+    // 이름·직급·별 라벨은 draw() 끝에서 한 번에 그립니다 (겹침 방지)
   }
 
   let lastFit = 0;
@@ -1104,6 +1223,7 @@
     if (shake > 0) { ctx.translate((Math.random() - .5) * shake * 14, (Math.random() - .5) * shake * 14); shake = Math.max(0, shake - 0.05); }
     ctx.drawImage(BG, 0, 0, W, H);
     const inPrep = G && (G.phase === 'prep' || G.phase === 'draft');
+    buildLabelPlan();
     if (inPrep) {
       drawZone(ts);
       G.roster.filter(u => u.pos).sort((a, b) => a.pos.y - b.pos.y).forEach(u => {
@@ -1126,7 +1246,7 @@
       B.ghosts.forEach(g => items.push({ y: g.y - 1, f() {
         if (g.exit) { drawExit(g, t); return; }
         const k = g.t / .45; ctx.save(); ctx.translate(g.x, g.y - k * 34); ctx.rotate(k * 4.5 * g.dir); ctx.globalAlpha = 1 - k;
-        ART.enemy(ctx, g.type, 0, 0, ART.enemySize(g.type) * (1 - .35 * k), t, { moving: false }); ctx.restore();
+        ART.enemy(ctx, g.type, 0, 0, 50, t, { moving: false, kscale: 1 - .35 * k }); ctx.restore();
       } }));
       B.units.forEach(u => items.push({ y: u.y, f() {
         const k = u.anim > 0 ? 1 - u.anim / 0.24 : 0;
@@ -1156,14 +1276,14 @@
       } }));
       B.enemies.forEach(e => items.push({ y: e.y, f() {
         const d = ENEMIES[e.type], k = e.anim > 0 ? 1 - e.anim / 0.26 : 0, lunge = e.anim > 0 ? -Math.sin(k * Math.PI) * 12 : 0;
-        const es = ART.enemySize(e.type), up = Math.max(0, es / 50 - 1.15) * 34, hh = es / 50 * 40;   // 큰 보스도 발끝 높이를 맞춤
+        const es = ART.enemySize(e.type), top = Math.max(20, ART.enemyH(e.type) - 38);   // 통일된 목표 높이 기준 머리 위 여백
         // 맞았을 때 살짝 미끄러지는 넉백 (그리는 위치만)
         const nx = e.x + (e.nudgeT > 0 ? Math.sin((1 - e.nudgeT / 0.16) * Math.PI) * (e.nudge || 0) * (e.nudgeDir || 1) : 0);
-        ART.enemy(ctx, e.type, nx, e.y - up, es, t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0, squash: e.anim > 0 ? Math.sin(k * Math.PI) : 0 });
-        if (e.stunT > 0) label('💫', nx, e.y - up - hh - 6, 18);
-        else if (e.slowT > 0) label('🐌', nx + hh * .7, e.y - up - hh * .5, 15);
-        if (e.weakT > 0) label('💗', nx - hh * .7, e.y - up - hh * .5, 14);
-        hpBar(nx, e.y - up - hh - (d.boss ? 4 : 2), d.boss ? 90 : 44, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
+        ART.enemy(ctx, e.type, nx, e.y, es, t, { lunge, flash: e.flash > 0, seed: e.bob, moving: e.moving && e.stunT <= 0, squash: e.anim > 0 ? Math.sin(k * Math.PI) : 0 });
+        if (e.stunT > 0) label('💫', nx, e.y - top - 6, 18);
+        else if (e.slowT > 0) label('🐌', nx + top * .7, e.y - top * .55, 15);
+        if (e.weakT > 0) label('💗', nx - top * .7, e.y - top * .55, 14);
+        hpBar(nx, e.y - top - (d.boss ? 4 : 2), d.boss ? 90 : 44, e.hp / e.maxHp, d.boss ? '#ff6b6b' : '#ffb36b');
       } }));
       items.sort((a, b) => a.y - b.y).forEach(i => i.f());
       B.vfx.forEach(drawVfx);
@@ -1177,7 +1297,11 @@
       if (B.bcT > 0) { ctx.globalAlpha = .10 + .05 * Math.sin(ts / 90); ctx.fillStyle = '#ffd36b'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
       B.bubbles.forEach(b => drawBubble(b, ts));
       B.fx.forEach(f => { ctx.globalAlpha = Math.max(0, 1 - f.t / .9); label(f.text, f.x, f.y, f.size || 16, f.col); ctx.globalAlpha = 1; });
-      B.banners.forEach(b => drawBanner(b));
+      labelBands = drawBanners();
+      flushLabels();
+    } else {
+      labelBands = [];
+      if (inPrep) flushLabels();
     }
     ctx.restore();
   }

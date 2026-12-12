@@ -130,9 +130,32 @@
     return (m.bottom - m.top) * SPR_K;
   }
   function sprKey(type, tamed) { return type === 'bossdog' ? (tamed ? 'boss_dog_tamed' : 'boss_dog') : type === 'boss_kids' ? (tamed ? 'boss_kids_tamed' : 'boss_kids') : type; }
+  /* ---------- 민원인 크기 통일 ----------
+   * PNG 도트는 그림마다 원본 높이가 달라서, 종류별로 '화면에서 차지할 높이(px)'만 정해 두고
+   * 그 높이에 맞춰 배율을 계산합니다. 그래서 어떤 민원이 와도 크기가 들쭉날쭉하지 않습니다.
+   *  - 일반: 직원 기준 크기와 동일(64px) · 꼬마(drip) 48px · 소환 강아지 40px
+   *  - 보스급(boss1~3·boss_dog·boss_kids): 일반의 1.5배(96px), raid 1.6배(102px)
+   *  - 갱생(tamed): 일반과 자연스럽게 어울리는 66px, 갱생한 보스는 76px
+   */
+  const EN_H = { normal: 64, small: 48, dog: 40, boss: 96, raid: 102, tamed: 66, bossTamed: 76 };
+  const BOSS_KEYS = { boss1: 1, boss2: 1, boss3: 1, raid: 1, bossdog: 1, boss_kids: 1 };
+  function enemyTargetH(type, tamed) {
+    if (type === 'raid') return tamed ? EN_H.bossTamed : EN_H.raid;
+    if (BOSS_KEYS[type]) return tamed ? EN_H.bossTamed : EN_H.boss;
+    if (type === 'dog') return EN_H.dog;
+    if (type === 'drip') return EN_H.small;
+    return tamed ? EN_H.tamed : EN_H.normal;
+  }
+  // 목표 높이에 맞춘 drawSpr 추가 배율 (k)
+  function sprScale(img, targetH) {
+    const m = SPR_META.get(img); if (!m) return targetH / (SPR_K * img.naturalHeight);
+    const oh = (m.bottom - m.top) || img.naturalHeight;
+    return targetH / (oh * SPR_K);
+  }
   function enemyH(type, tamed) {
     const key = sprKey(type, tamed);   // raid 는 raid.png
-    return sprH('enemies', key) || (H50[type] || 85) * 0.8;
+    if (spr('enemies', key)) return enemyTargetH(type, tamed);
+    return (H50[type] || 85) * SPR_K;
   }
 
   // 초상화용: 스프라이트를 주어진 상자에 꽉 차게(잘리지 않게) 그린 캔버스
@@ -367,7 +390,11 @@
 
   function person(c, key, x, y, t, st) {
     st = st || {};
-    const o = PEOPLE[key], s = o.scale || 1;
+    const o = PEOPLE[key];
+    // 픽셀 도트 PNG 가 있으면 그걸 그리고, 없으면 아래 절차적 드로잉으로 대체
+    const simg = staffSpr(key, st.star);
+    // 도트는 16종 모두 같은 기준 크기(64px)로 그립니다 — 옛날 절차적 그림의 scale(경비원 1.05·소장 1.10)은 도트에 적용하지 않습니다
+    const s = simg ? 1 : (o.scale || 1);
     const idle = st.dead ? 0 : Math.sin(t * 3 + (st.seed || 0)) * 1.6;
     const walk = st.walk ? Math.sin(t * 12) : 0, hop = st.walk ? -Math.abs(walk) * 5 : 0;
     c.save();
@@ -376,8 +403,6 @@
     else c.rotate((st.lean || 0) * 0.12 + (st.walk ? 0.07 + Math.sin(t * 12) * 0.03 : Math.sin(t * 2.6 + (st.seed || 0)) * 0.012));
     const cx = 0, cy = 0, hy = -21 + idle * 0.4 + (st.walk ? Math.sin(t * 24) * 0.9 : 0);
     E(c, 0, 38, 21 + hop * 0.7, 6 + hop * 0.15, 'rgba(0,0,0,.28)', 0);
-    // 픽셀 도트 PNG 가 있으면 그걸 그리고, 없으면 아래 절차적 드로잉으로 대체
-    const simg = staffSpr(key, st.star);
     if (simg) {
       if (st.sx) { c.translate(0, 39); c.scale(st.sx, st.sy); c.translate(0, -39); }   // 스쿼시 & 스트레치(탄력 도약)
       drawSpr(c, simg, 39);
@@ -717,16 +742,23 @@
     const bounce = moving ? Math.abs(Math.sin(ph)) * (boss ? 3.2 : 5) : 0;
     const sway = moving ? Math.sin(ph) * 0.035 : 0;
     const land = moving ? Math.max(0, 1 - Math.abs(Math.sin(ph)) * 2.4) * 0.07 : 0;   // 발이 땅에 닿을 때 살짝 찌그러짐
+    const sqX = 1 + (st.squash || 0) * 0.16 + land, sqY = 1 - (st.squash || 0) * 0.12 - land;
+    const img = spr('enemies', key);
     c.save();
     c.translate(x + (st.lunge || 0), y - bounce);
     c.rotate(sway);
-    c.scale(sc * (1 + (st.squash || 0) * 0.16 + land), sc * (1 - (st.squash || 0) * 0.12 - land));
-    const img = spr('enemies', key);
-    if (!boss || ((type === 'bossdog' || type === 'boss_kids') && !img)) E(c, 0, 38, st.tamed ? 20 : 26, 5, 'rgba(0,0,0,.25)', 0);
     if (img) {
-      drawSpr(c, img, boss ? 41 : 38);
-      if (st.flash) drawSprFlash(c, img, boss ? 41 : 38);
+      // 도트 PNG 는 '종류별 목표 높이'로만 그립니다 — size/50 배율을 곱하지 않아 크기가 일정합니다
+      const k = sprScale(img, enemyTargetH(type, st.tamed)) * (st.kscale || 1);
+      const FOOT = 38;   // 발바닥은 직원과 같은 높이에 둡니다
+      E(c, 0, FOOT, (boss ? 26 : 21) * Math.max(.8, k), 5.5, 'rgba(0,0,0,.25)', 0);
+      c.save(); c.translate(0, FOOT); c.scale(k * sqX, k * sqY); c.translate(0, -FOOT);
+      drawSpr(c, img, FOOT);
+      if (st.flash) drawSprFlash(c, img, FOOT);
+      c.restore();
     } else {
+      c.scale(sc * sqX, sc * sqY);
+      if (!boss || ((type === 'bossdog' || type === 'boss_kids') && !img)) E(c, 0, 38, st.tamed ? 20 : 26, 5, 'rgba(0,0,0,.25)', 0);
       f(c, t + (st.seed || 0), { moving: st.moving, atk: st.squash || 0, tamed: st.tamed });
       if (st.flash) { c.globalAlpha = 0.5; C(c, 0, 0, 34, '#fff', 0); }
     }
@@ -816,7 +848,7 @@
   const PERSON_H = 91, REL = { dog: 0.55, boss_kids: 1.35, bossdog: 1.4, tamed: 1.15, drip: 0.85, boss1: 1.4, boss2: 1.4, boss3: 1.5, raid: 1.55 };   // dog: 직원 키의 약 절반(40~45px)
   function enemySize(type, rel) { return 50 * PERSON_H * (rel || REL[type] || 1) / (H50[type] || 85); }   // enemy(size) 인자값
   root.ART = {
-    person, enemy, enemySize, enemyH, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
+    person, enemy, enemySize, enemyH, enemyTargetH, makeBackground, PEOPLE, ENEMY_ART, rr, R, C, E,
     loadSprites, portraitCanvas,
     spritesReady: () => SPR_STATE.done,
   };

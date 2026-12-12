@@ -666,6 +666,7 @@
     const f = EVO_FX[u.key] && EVO_FX[u.key][tier]; if (!f) return;
     const E = alive(B.enemies).filter(e => e.x <= SEE_X), A = alive(B.units);
     const name = EVO_SKILL[u.key][tier - 4], col = elCol(u.key);
+    B.evoCasts = B.evoCasts || {}; B.evoCasts[u.key + ':' + tier] = (B.evoCasts[u.key + ':' + tier] || 0) + 1;   // 검증용 발동 횟수
     B.cutins = B.cutins || []; B.cutins.push({ u, text: name, col, t: 0, dur: 1.1, tier });
     u.jump = 0.4;
     vfx(B, { k: 'ring', x: u.x, y: u.y + 30, r0: 14, r1: tier === 5 ? 150 : 100, col: tier === 5 ? '#ffd23f' : col, dur: .65, fill: true });
@@ -715,7 +716,7 @@
     const B = {
       t: 0, day: opts.day || effDay(G), env: opts.env !== undefined ? opts.env : (G.camp ? campPos(G).env : null), over: null, rep: opts.mode ? 99999 : G.rep, goldLost: 0, mode: opts.mode || null, timeLimit: opts.timeLimit || 0,
       units: [], enemies: [], queue: (opts.wave || G.wave).map(s => Object.assign({}, s)),
-      bubbles: [], banners: [], actCd: [4, 4], bcT: 0, shake: 0, dmg: 0,
+      bubbles: [], banners: [], actCd: [4, 4], bcT: 0, shake: 0, dmg: 0, evoCasts: {},
       fx: [], beams: [], puffs: [], proj: [], vfx: [], ghosts: [], lost: 0, nextE: 1, kills: 0, leaked: 0, mods,
       mods, hpOverride: opts.hpOverride || null,
       regenT: 5, log: [], quip: [], hadBoss: false,
@@ -730,7 +731,14 @@
         atk: d.atk * m * (1 + mods.atk + (hasSk(ru, 'manager') ? 0 : mods.aura)),
         itv: d.itv * STAR_ITV[ru.star || 1], range: d.range * (1 + mods.range) * STAR_RNG[ru.star || 1],
         spdMul: 1 + mods.spd, t: rnd() * 0.4,
-        skills: [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 })),
+        skills: (function () {
+          const list = [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 }));
+          // 기본 스킬이 없는 직원(신입 인턴, cd: 0)도 ★4 이상이면 진화 전용 스킬을 쓰도록 쿨타임 슬롯을 넣어 줍니다
+          if (!UNITS[ru.key].cd && (ru.star || 1) >= 4 && EVO_FX[ru.key] && EVO_FX[ru.key][Math.min(STAR_MAX, ru.star)]) {
+            list.push({ k: ru.key, evo: true, cdMax: Math.max(1.5, 8 * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 });
+          }
+          return list;
+        })(),
         has: [ru.key].concat(ru.inherit || []),
         crit: 0.10, ally: !!ru.ally, dmg: 0, coffeeT: 0,
         shield: 0, shieldT: 0, buffT: 0, kills: 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
@@ -1004,7 +1012,24 @@
       if (u.coffeeT > 0) u.coffeeT -= dt;
       const sp = u.spdMul * (u.buffT > 0 ? 1.35 : 1) * (u.coffeeT > 0 ? 1.3 : 1);
       u.t -= dt * sp;
-      u.skills.forEach(k => { k.cd -= dt; if (k.cd <= 0 && castSkill(B, u, k.k)) { k.cd = k.cdMax; say(B, u, k.k); if (u.star >= 4 && k.k === u.key) evoCast(B, u, Math.min(5, u.star)); else { (B.cutins = B.cutins || []).push({ u, text: UNITS[k.k].skill, col: elCol(k.k), t: 0, dur: .9, tier: 1 }); u.jump = 0.4; } B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15); vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 }); } else if (k.cd <= 0) k.cd = 0.4; });
+      u.skills.forEach(k => {
+        k.cd -= dt;
+        if (k.cd > 0) return;
+        if (k.evo) {   // 기본 스킬이 없는 직원(신입 인턴)의 ★4·★5 진화 전용 스킬 슬롯
+          if (!alive(B.enemies).some(e => e.x <= SEE_X)) { k.cd = 0.4; return; }   // 때릴 민원이 없으면 잠깐 미룹니다
+          k.cd = k.cdMax; evoCast(B, u, Math.min(STAR_MAX, u.star)); say(B, u, u.key);
+          B.shake = Math.max(B.shake, 0.3);
+          vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 });
+          return;
+        }
+        if (castSkill(B, u, k.k)) {
+          k.cd = k.cdMax; say(B, u, k.k);
+          if (u.star >= 4 && k.k === u.key) evoCast(B, u, Math.min(5, u.star));
+          else { (B.cutins = B.cutins || []).push({ u, text: UNITS[k.k].skill, col: elCol(k.k), t: 0, dur: .9, tier: 1 }); u.jump = 0.4; }
+          B.shake = Math.max(B.shake, SK_SHAKE[k.k] || 0.15);
+          vfx(B, { k: 'rise', x: u.x, y: u.y, col: elCol(u.key), s: (u.id * 53 + Math.floor(B.t * 10)) % 997, dur: .7 });
+        } else k.cd = 0.4;
+      });
       if (u.dash > 0) { u.dash -= dt; if (u.dash <= 0) u.dash = 0; }
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
       let tg = null, bd = 1e9;
