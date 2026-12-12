@@ -119,7 +119,7 @@
   const saveMeta = (m) => store.set('mw_meta', JSON.stringify(m));
   function addPts(n, si, stars) { const m = meta(); m.pts += n; if (si != null) m.stars[si] = Math.max(m.stars[si] || 0, stars || 0); saveMeta(m); return m; }
   const starRow = (n) => '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i>';
-  function goLobby() { G = null; B = null; sel = null; paused = false; side = null; closeModal(); resetHud(); showLobby(); }
+  function goLobby() { selItem = null; mergeFrom = null; G = null; B = null; sel = null; paused = false; side = null; closeModal(); resetHud(); showLobby(); }
   function showLobby() {
     const m = meta(), cm = campMax(), regs = M.REGIONS, stages = regs[0].stages;
     openModal(`
@@ -165,7 +165,7 @@
     if (opts.daily) { M.setSeed(Number(opts.daily)); wasDaily = true; }
     else if (wasDaily) { M.setSeed(params.get('seed') ? Number(params.get('seed')) : null); wasDaily = false; }
     G = opts.daily ? M.newGame() : M.newCampaign(meta().up, opts.stage || 0); if (opts.daily) G.dailySeed = String(opts.daily);
-    M.startRun(G); B = null; sel = null; side = null; paused = false; acc = 0; snapDay = null; ckpts = {};
+    M.startRun(G); B = null; sel = null; selItem = null; mergeFrom = null; paid = {}; side = null; paused = false; acc = 0; snapDay = null; ckpts = {};
     closeModal(); refresh(); if (G.camp) showStageIntro(); else beginDraft();
   }
 
@@ -181,7 +181,7 @@
     ['bAuto', 'bShop', 'bMore', 'bSlot', 'bGo', 'bSk0', 'bSk1'].forEach(id => { const el = $(id); if (el) el.disabled = true; });
   }
   function goTitle() {
-    side = null; B = null; sel = null; paused = false; G = null;
+    selItem = null; mergeFrom = null; side = null; B = null; sel = null; paused = false; G = null;
     closeModal(); resetHud(); showTitle();
   }
   function togglePause() {
@@ -219,8 +219,8 @@
     if (mode === 'draft') { G.draftsLeft--; G.rr = 0; if (G.draftsLeft > 0) showEnvelopes('draft'); else enterPrep(); }
     else afterRelic();
   }
-  function showEnvelopes(mode) {
-    if (mode === 'reward') G.rr = 0;
+  function showEnvelopes(mode, keepRR) {
+    if (mode === 'reward' && !keepRR) G.rr = 0;
     const opts = M.envelopeOptions(G, 3), left = mode === 'draft' ? G.draftsLeft : 1, rc = M.envRerollCost(G);
     let picked = false;
     openModal(`<h2>📨 서류 봉투를 고르세요</h2>
@@ -241,7 +241,7 @@
       $('eOk').onclick = () => { sfx('click'); envDone(mode); };
       refresh();
     });
-    $('eRe').onclick = () => { if (picked || G.gold < rc) return; G.gold -= rc; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showEnvelopes(mode); };
+    $('eRe').onclick = () => { if (picked || G.gold < rc) return; G.gold -= rc; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showEnvelopes(mode, true); };
     $('eSkip').onclick = () => { if (picked) return; G.gold += 2; sfx('gold'); refresh(); envDone(mode); };
   }
   function afterPick() { G.rr = 0; if (G.draftsLeft > 0) showEnvelopes('draft'); else enterPrep(); }
@@ -252,7 +252,7 @@
 
   let snapDay = null, ckpts = {};
   function restoreFrom(snap) {
-    G = JSON.parse(JSON.stringify(snap)); G.phase = 'prep'; B = null; sel = null; side = null; paused = false; acc = 0;
+    G = JSON.parse(JSON.stringify(snap)); G.phase = 'prep'; B = null; sel = null; selItem = null; mergeFrom = null; side = null; paused = false; acc = 0;
     closeModal(); refresh();
   }
   function startBattle() {
@@ -281,7 +281,7 @@
       const prevBest = best();
       if (G.day > prevBest) store.set('mw_best', String(G.day));
       const lostPts = Math.floor(Math.max(0, G.day - 1 - (G.startStage || 0) * M.STAGE_DAYS) / 3);   // 버틴 날 3일마다 1포인트
-      if (G.camp && !G.dailySeed && lostPts > 0) addPts(lostPts);
+      if (G.camp && !G.dailySeed && lostPts > (paid.lose || 0)) { addPts(lostPts - (paid.lose || 0)); paid.lose = lostPts; }
       const cpDay = Object.keys(ckpts).map(Number).filter(d => d < G.day).sort((a, b) => b - a)[0] || 0;
       const renderOver = () => {
       openModal(`
@@ -325,7 +325,7 @@
     const P = M.campPos(G);
     if (P) {
       if (P.isFinal) {
-        const rw = M.stageReward(G); G.lastAward = rw; addPts(rw.pts, P.si, rw.stars);   // 관리비 포인트 정산
+        const rw = M.stageReward(G); G.lastAward = rw; if (!paid['s' + P.si]) { paid['s' + P.si] = 1; addPts(rw.pts, P.si, rw.stars); } else { rw.pts = 0; }   // 관리비 포인트 정산
         store.set('mw_campmax', String(Math.max(campMax(), Math.min(P.gi + 1, P.reg.stages.length))));
         if (P.si === P.reg.stages.length - 1 && !G.endless) { showCampEnding(P); return; }
         showStageClear(P); return;
@@ -397,7 +397,7 @@
       $('mLobby2').onclick = () => { sfx('click'); goLobby(); };
       $('mJournal').onclick = () => window.MWX && MWX.showJournal(G, 'win', render);
       $('mEndless').onclick = () => { G.endless = true; closeModal(); showStageClear(P); };
-      const nb = $('mNextReg'); if (nb) nb.onclick = () => { G.camp.r++; G.day = 0; closeModal(); advance(); };
+      const nb = $('mNextReg'); if (nb) nb.onclick = () => { G.camp.r++; G.day = 0; G.dayOff = 0; closeModal(); advance(); };
       $('mAgain').onclick = () => startRun({ stage: 0 });
       $('mTitle').onclick = () => { sfx('click'); goTitle(); };
     };
@@ -525,7 +525,7 @@
     return { x: (ev.clientX - r.left) * VIEW.w / r.width, y: (ev.clientY - r.top) * VIEW.h / r.height + VIEW.oy };
   }
   const inZone = (p) => p.x >= ZONE.x0 - 40 && p.x <= ZONE.x1 + 40 && p.y >= ZONE.y0 - 40 && p.y <= ZONE.y1 + 40;
-  let drag = null, mergeFrom = null, selItem = null;
+  let drag = null, mergeFrom = null, selItem = null, paid = {};
   // 준비 화면에서도 쓰는 짧은 도트 이펙트 (합성 성공·실패, 비품 장착)
   const prepFx = [];
   function fxAt(pos, kind) {
@@ -578,7 +578,7 @@
     if (cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; sfx('click'); refresh(); }
   });
   $('benchBox').addEventListener('click', (ev) => {
-    if (ev.target.closest('#bench')) return;
+    if (ev.target.closest('#bench, #itemHalf')) return;
     const cur = selUnit(); if (G && G.phase === 'prep' && cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; refresh(); }
   });
 

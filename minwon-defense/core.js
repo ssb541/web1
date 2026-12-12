@@ -531,7 +531,8 @@
     G.roster = G.roster.filter(u => u !== a && u !== b);
     const inh = [];   // 두 직원의 고유 기술을 모두 물려받습니다
     [a, b].forEach(p => [p.key].concat(p.inherit || []).forEach(k => { if (k !== pick.key && !inh.includes(k)) inh.push(k); }));
-    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, inherit: inh, pos: null };
+    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, inherit: inh, pos: null, items: [] };
+    (b.items || []).concat(a.items || []).forEach(k => { if (u.items.length < ITEM_PER_UNIT) u.items.push(k); else if (G.items.length < ITEM_SLOTS) G.items.push(k); else G.gold += 2; });
     G.roster.push(u);
     if (pos) u.pos = pos;
     G.stats.merges = (G.stats.merges || 0) + 1;
@@ -823,7 +824,7 @@
           const list = [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * Math.max(0.35, 1 - mods.cd - im.cd) * STAR_CD[ru.star || 1]), cd: 0 }));
           // 기본 스킬이 없는 직원(신입 인턴, cd: 0)도 ★4 이상이면 진화 전용 스킬을 쓰도록 쿨타임 슬롯을 넣어 줍니다
           if (!UNITS[ru.key].cd && (ru.star || 1) >= 4 && EVO_FX[ru.key] && EVO_FX[ru.key][Math.min(STAR_MAX, ru.star)]) {
-            list.push({ k: ru.key, evo: true, cdMax: Math.max(1.5, 8 * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 });
+            list.push({ k: ru.key, evo: true, cdMax: Math.max(1.5, 8 * Math.max(0.35, 1 - mods.cd - (im.cd || 0)) * STAR_CD[ru.star || 1]), cd: 0 });
           }
           return list;
         })(),
