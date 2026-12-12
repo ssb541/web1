@@ -259,6 +259,7 @@
   }
   function buySlot(G) {
     if (boardLimit(G) >= 9) return { ok: false, why: 'max' };
+    if (boardUnits(G).length < boardLimit(G)) return { ok: false, why: 'room' };   // 아직 빈 자리가 있으면 살 필요가 없습니다
     const c = slotCost(G); if (G.gold < c) return { ok: false, why: 'gold' };
     G.gold -= c; G.extraSlots = (G.extraSlots || 0) + 1;
     const bench = benchUnits(G)[0]; if (bench && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, bench);
@@ -565,7 +566,7 @@
     return sp;
   }
   function waveSummary(wave) {
-    const c = {}; wave.forEach(s => c[s.type] = (c[s.type] || 0) + 1);
+    const c = {}; wave.forEach(s => { c[s.type] = (c[s.type] || 0) + 1; const sp = ENEMIES[s.type].split; if (sp) c[sp] = (c[sp] || 0) + 2; });   // 분열 민원(누수 좀비 → 물귀신 꼬맹이 2)도 예보 총합에 포함
     return Object.keys(c).map(t => ({ type: t, n: c[t] }));
   }
 
@@ -771,7 +772,7 @@
     };
     B.enemies.push(e);
     if (B.stageType && type === B.stageType) B.bossSeen = true;
-    if (d.boss) { B.hadBoss = true; snd(B, 'boss'); }   // 보스전이었는지 (격파 연출을 충분히 보여준 뒤 결과 창을 띄우는 데 사용)
+    if (d.boss) { B.hadBoss = true; snd(B, 'boss'); if (type !== 'raid' && !(B.bossBanner && B.t - B.bossBanner.at < 1.5)) B.bossBanner = { at: B.t, id: e.id, type, name: d.name, emoji: d.emoji }; }   // 보스전이었는지 (격파 연출을 충분히 보여준 뒤 결과 창을 띄우는 데 사용)
     if (d.boss || (rnd() < 0.25 && QUIPS[type])) B.quip.push({ type, text: pick(QUIPS[type]) });
     return e;
   }
@@ -822,7 +823,7 @@
     if (!B.bubbles) return;
     B.bubbles = B.bubbles.filter(b => b.u !== u);
     B.bubbles.push({ u, text, col: col || '#fff', t: 0, dur: 1.5 });
-    while (B.bubbles.length > 4) B.bubbles.shift();
+    while (B.bubbles.length > 2) B.bubbles.shift();   // 동시에 최대 2개
   }
   const SAYS = {
     guard: ['제 뒤에 계세요!', '문단속은 제가!'], cleaner: ['싹 쓸어버립니다!', '바닥 미끄러워요~'], fix: ['금방 고쳐드릴게요!', '응급처치 들어갑니다'],
@@ -1083,7 +1084,7 @@
     // 에어컨 회복
     if (B.mods.regen || B.mods.regenP) { B.regenT -= dt; if (B.regenT <= 0) { B.regenT = 5; alive(B.units).forEach(u => { u.hp = Math.min(u.maxHp, u.hp + B.mods.regen + u.maxHp * (B.mods.regenP || 0)); }); } }
 
-    const E = alive(B.enemies);
+    const E = alive(B.enemies), meleeLoad = {};
     // 직원: 가까운 민원을 향해 달려가 해치우고, 할 일이 없으면 제자리로 돌아옵니다
     alive(B.units).forEach(u => {
       u.flash = Math.max(0, u.flash - dt); u.anim = Math.max(0, u.anim - dt);
@@ -1118,11 +1119,18 @@
         u.x = Math.max(DOORX + 24, Math.min(CHASE_X, u.x)); return;
       }
       // 화면 안에 보이는 민원 중 가장 가까운 민원을 향해 모두 함께 나갑니다 (화면 밖으로는 안 나감)
-      let tg = null, bd = 1e9;
+      // 한 민원에게 근접 직원이 3명 이상 달라붙지 않게: 이미 둘이 노리는 민원은 피해서 다른 민원을 노립니다 (전부 차 있으면 가장 가까운 민원)
+      let tg = null, bd = 1e9, tgAny = null, bdAny = 1e9;
+      const isMelee = !!(ATK[u.key] && ATK[u.key].melee);
       E.forEach(e => {
         if (e.dead || e.x > SEE_X) return;
-        const dd = Math.hypot(e.x - u.x, e.y - u.y); if (dd < bd) { bd = dd; tg = e; }
+        const dd = Math.hypot(e.x - u.x, e.y - u.y);
+        if (dd < bdAny) { bdAny = dd; tgAny = e; }
+        if (isMelee && (meleeLoad[e.id] || 0) >= 2 && !(u.tgtId === e.id)) return;
+        if (dd < bd) { bd = dd; tg = e; }
       });
+      if (!tg) { tg = tgAny; bd = bdAny; }
+      if (tg) { u.tgtId = tg.id; if (isMelee) meleeLoad[tg.id] = (meleeLoad[tg.id] || 0) + 1; }
       u.moving = false;
       const walk = (tx, ty, stop) => {
         const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
@@ -1230,7 +1238,7 @@
         if (dd < minD) { const k = dd < 0.01 ? { x: 1, y: 0 } : { x: dx / dd, y: dy / dd }, pu = (minD - dd) / 2; a.x -= k.x * pu; a.y -= k.y * pu; b.x += k.x * pu; b.y += k.y * pu; }
       }
     };
-    sep(alive(B.units), 46);
+    sep(alive(B.units), 48);
     // 민원끼리 겹치지 않게 — 교전선 근처에서는 좌우로 밀어내지 않고 위아래로만 벌립니다
     // (좌우로 밀면 뒤에 선 민원이 경계 밖에 줄을 서서 아무도 못 때리는 상태가 됩니다)
     (function sepEnemies() {
