@@ -1065,16 +1065,16 @@
    * ★5 스킬 배너가 여러 개 동시에 터져도 글자가 뭉개지지 않도록
    * 최대 2개를 세로로 나눠 놓고, 나머지는 순서를 기다렸다가 차례로 보여 줍니다. */
   const bannerState = { B: null, q: [], slots: [null, null], seen: new WeakSet() };
-  function bannerSlots(now) {
+  function bannerSlots() {
     const s = bannerState, n = VIEW.oy > 0 ? 1 : 2;   // 좁은 화면은 한 개씩 차례로
     if (!B) return [];
     if (s.B !== B || s.slots.length !== n) { s.B = B; s.q = []; s.slots = new Array(n).fill(null); s.seen = new WeakSet(); }
     B.banners.forEach(b => { if (b.t >= 0 && !s.seen.has(b)) { s.seen.add(b); s.q.push(b); } });
     if (s.q.length > 4) s.q.splice(0, s.q.length - 4);   // 너무 밀린 배너는 버립니다
-    for (let i = 0; i < s.slots.length; i++) {
+    for (let i = 0; i < n; i++) {
       const cur = s.slots[i];
-      if (cur && now >= cur.start + cur.dur) s.slots[i] = null;
-      if (!s.slots[i] && s.q.length) { const b = s.q.shift(); s.slots[i] = { b, start: now, dur: Math.max(1.1, b.dur) }; }
+      if (cur && cur.b.t >= cur.dur) s.slots[i] = null;   // 배너 자기 시간이 다 되면 자리를 비웁니다
+      if (!s.slots[i] && s.q.length) { const b = s.q.shift(); b.t = 0; s.slots[i] = { b, dur: Math.max(1.1, b.dur) }; }   // 기다린 배너는 처음부터 보여 줍니다
     }
     return s.slots;
   }
@@ -1090,12 +1090,12 @@
   }
   function drawBanners() {
     if (!B || !G || (G.phase !== 'battle' && G.phase !== 'result' && G.phase !== 'over')) return [];
-    const now = B.t, narrow = VIEW.oy > 0;
+    const narrow = VIEW.oy > 0;
     const y0 = narrow ? 104 : 62;     // 좁은 화면은 잘려 보이는 위쪽을 피해 조금 내립니다
     const out = [];
-    bannerSlots(now).forEach((sl, i) => {
+    bannerSlots().forEach((sl, i) => {
       if (!sl) return;
-      const p = (now - sl.start) / sl.dur; if (p < 0 || p >= 1) return;
+      const p = sl.b.t / sl.dur; if (p < 0 || p >= 1) return;   // 배너 자기 시간 기준으로 진행
       out.push(drawBannerAt(sl.b, p, y0 + i * 52, i ? .84 : 1));
     });
     return out;
