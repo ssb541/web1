@@ -96,25 +96,75 @@
       <p class="sub center">직원을 뽑아 배치하고 민원을 막아내자!</p>
       <p class="titleBest">최고 기록 <b>${best() ? best() + '일차' : '없음'}</b> · 클리어 <b>${wins()}회</b></p>
       <p class="regionLine">⛰️ <b>강원</b> 100~500세대 ${campMax() >= 5 ? '✅ 정복' : campMax() > 0 ? '· ' + campMax() + '단지 클리어' : ''}  ·  🌾 충청 600~1000세대 🔒 곧 오픈</p>
-      <div class="row"><button class="btn go" id="mStart">▶ 캠페인 시작</button></div>
+      <div class="row"><button class="btn go" id="mStart">🗺 스테이지 선택</button></div>
       <div class="titleRow">
         <button class="btn tbtn" id="mDaily" title="오늘의 당직 ${todayStr()}">📅 오늘의 당직</button>
         <button class="btn tbtn" id="mDex">📖 도감</button>
         <button class="btn tbtn" id="mHub">🏆 랭킹</button>
         <button class="btn tbtn" id="mHelp">❓ 방법</button>
       </div>`, 'title');
-    $('mStart').onclick = () => { sfx('start'); startRun(); };
+    $('mStart').onclick = () => { sfx('start'); showLobby(); };
     $('mDaily').onclick = () => { sfx('start'); startRun({ daily: todayStr() }); };
     $('mDex').onclick = () => window.MWX && MWX.openCodex(showTitle);
     $('mHub').onclick = () => window.MWX && MWX.openHub(showTitle);
     $('mHelp').onclick = () => { sfx('click'); showHelp(showTitle); };
   }
 
+  /* ---------------- 로비: 챕터 · 스테이지 선택, 영구 강화 ---------------- */
+  const metaDef = () => ({ pts: 0, up: { gold: 0, atk: 0, hp: 0, merge: 0 }, stars: [0, 0, 0, 0, 0] });
+  function meta() {
+    try { const m = JSON.parse(store.get('mw_meta') || 'null'); if (m && m.up) { const d = metaDef(); return Object.assign(d, m, { up: Object.assign(d.up, m.up), stars: (m.stars || d.stars).slice() }); } } catch (e) { /* 무시 */ }
+    return metaDef();
+  }
+  const saveMeta = (m) => store.set('mw_meta', JSON.stringify(m));
+  function addPts(n, si, stars) { const m = meta(); m.pts += n; if (si != null) m.stars[si] = Math.max(m.stars[si] || 0, stars || 0); saveMeta(m); return m; }
+  const starRow = (n) => '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i>';
+  function goLobby() { G = null; B = null; sel = null; paused = false; side = null; closeModal(); resetHud(); showLobby(); }
+  function showLobby() {
+    const m = meta(), cm = campMax(), regs = M.REGIONS, stages = regs[0].stages;
+    openModal(`
+      <div class="lobbyTop"><h2>🗺 스테이지 선택</h2><div class="ptsBadge">🏅 관리비 포인트 <b>${m.pts}</b></div></div>
+      <div class="chapTabs">
+        <div class="chap on"><b>Ch.1</b> ${regs[0].emoji} ${regs[0].name} · 100~500세대</div>
+        <div class="chap lock"><b>Ch.2</b> ${regs[1].emoji} ${regs[1].name} · 600~1000세대 <span>🔒 예정</span></div>
+      </div>
+      <div class="stages">${stages.map((st, i) => {
+        const open = i <= cm, done = i < cm;
+        return `<button class="stg ${open ? '' : 'lock'} ${done ? 'done' : ''}" data-si="${i}" ${open ? '' : 'disabled'}>
+          <span class="stgNo">${st.homes}</span><span class="stgEm">${open ? st.emoji : '🔒'}</span>
+          <b>${st.name}</b><small>${open ? st.desc : '앞 단지를 클리어하면 열려요'}</small>
+          <span class="stgStar">${open ? starRow(m.stars[i] || 0) : ''}</span></button>`;
+      }).join('')}</div>
+      <p class="sub center">단지를 선택하면 그 단지부터 10일간 근무해요. 클리어하면 <b>관리비 포인트</b>를 받아 아래 영구 강화에 쓸 수 있어요.</p>
+      <div class="row"><button class="btn go" id="mUp">🛠 영구 강화</button><button class="btn" id="mLobbyBack">← 타이틀</button></div>`, 'lobby');
+    box.querySelectorAll('.stg').forEach(b => b.onclick = () => { sfx('start'); startRun({ stage: Number(b.dataset.si) }); });
+    $('mUp').onclick = () => { sfx('click'); showUpgrades(); };
+    $('mLobbyBack').onclick = () => { sfx('click'); showTitle(); };
+  }
+  function showUpgrades() {
+    const m = meta();
+    openModal(`
+      <div class="lobbyTop"><h2>🛠 영구 강화</h2><div class="ptsBadge">🏅 <b>${m.pts}</b> 포인트</div></div>
+      <p class="sub">모든 캠페인에 적용돼요. 포인트는 단지 클리어(별 많을수록↑)와 근무 일수로 모입니다.</p>
+      <div class="ups">${Object.keys(M.META_UP).map(k => {
+        const u = M.META_UP[k], lv = m.up[k] || 0, max = lv >= M.META_MAX, cost = M.metaCost(lv);
+        return `<div class="up"><span class="em">${u.emoji}</span><div class="ut"><b>${u.name}</b><small>${u.text}</small><div class="pips">${'<i class="on"></i>'.repeat(lv)}${'<i></i>'.repeat(M.META_MAX - lv)}</div></div>
+          <button class="btn ${max ? '' : 'go'}" data-k="${k}" ${max || m.pts < cost ? 'disabled' : ''}>${max ? '최대' : cost + '🏅'}</button></div>`;
+      }).join('')}</div>
+      <div class="row"><button class="btn" id="mUpBack">← 스테이지 선택</button></div>`, 'lobby');
+    box.querySelectorAll('.up .btn').forEach(b => b.onclick = () => {
+      const mm = meta(), k = b.dataset.k, lv = mm.up[k] || 0, cost = M.metaCost(lv);
+      if (lv >= M.META_MAX || mm.pts < cost) return;
+      mm.pts -= cost; mm.up[k] = lv + 1; saveMeta(mm); sfx('gold'); showUpgrades();
+    });
+    $('mUpBack').onclick = () => { sfx('click'); showLobby(); };
+  }
+
   function startRun(opts) {
     opts = opts || {};
     if (opts.daily) { M.setSeed(Number(opts.daily)); wasDaily = true; }
     else if (wasDaily) { M.setSeed(params.get('seed') ? Number(params.get('seed')) : null); wasDaily = false; }
-    G = opts.daily ? M.newGame() : M.newCampaign(); if (opts.daily) G.dailySeed = String(opts.daily);
+    G = opts.daily ? M.newGame() : M.newCampaign(meta().up, opts.stage || 0); if (opts.daily) G.dailySeed = String(opts.daily);
     M.startRun(G); B = null; sel = null; side = null; paused = false; acc = 0; snapDay = null; ckpts = {};
     closeModal(); refresh(); if (G.camp) showStageIntro(); else beginDraft();
   }
@@ -153,95 +203,48 @@
 
   function beginDraft() {
     G.phase = 'draft'; refresh();
-    if (G.draftsLeft > 0) showDraft(M.draftOptions(G, 3));
+    if (G.draftsLeft > 0) showEnvelopes('draft');
     else enterPrep();
   }
 
-  /* ---------------- 면접: 이력서 카드 ---------------- */
-  const BIO = {
-    guard: ['경비 18년차', '이 단지 문단속은 제가 책임집니다.'], cleaner: ['미화 12년차', '바닥은 제가 닦고, 민원은 제가 쓸어요.'],
-    fix: ['시설 9년차', '고장 난 건 뭐든 고쳐봅니다.'], rookie: ['신입 (경력 없음)', '열정 하나는 자신 있습니다!'],
-    accountant: ['경리 15년차', '1원 단위까지 맞춥니다.'], counselor: ['상담 7년차', '일단 말씀부터 들어드릴게요.'],
-    safety: ['방재 11년차', '불은 나기 전에 끕니다.'], elec: ['전기 20년차', '두꺼비집은 제 손바닥 안에 있죠.'],
-    manager: ['관리소장 25년차', '민원은 결재로 정리합니다.'], gardener: ['조경 14년차', '잡초와 민원은 뿌리째 뽑습니다.'],
-    plumber: ['배관 8년차', '새는 데는 제가 압니다.'], patrol: ['야간순찰 3년차', '밤길은 제 담당입니다.'],
-    welder: ['용접 16년차', '불꽃 튀는 일이라면 맡겨주세요.'], it: ['전산 6년차', '껐다 켜 보셨어요?'],
-    purifier: ['위생 10년차', '시원한 물 한 잔 드시고 하세요.'], broadcaster: ['방송 5년차', '주민 여러분께 알려드립니다~'],
-  };
-  const ROW = ['뒷줄', '중간', '앞줄'];
-  const tagIcons = (tags) => tags.map(t => `<span>${(SYNERGY[t] && SYNERGY[t].icon) || ''}${t}</span>`).join('');
-  // 이 직원이 팀에 들어오면 무엇이 달라지는지 (시너지 · 특별 조합)
-  function joinInfo(key) {
-    const board = M.boardUnits(G);
-    if (board.some(u => u.key === key)) return [];
-    // 배치 한도가 꽉 차면 대기석으로 합류해 시너지·조합이 켜지지 않습니다 — 정직하게 표시
-    if (board.length >= M.boardLimit(G)) return [`<span class="cb">🧩 대기석 합류 (시너지 미발동)</span>`];
-    const G2 = Object.assign({}, G, { roster: board.concat([{ id: -1, key, star: 1, grade: 0, pos: { x: 0, y: 0 } }]) });
-    const out = [], s0 = M.synergyInfo(G), s1 = M.synergyInfo(G2);
-    s1.forEach((s, i) => {
-      const o = s0[i]; if (s.n === o.n) return;
-      const nxt = s.th[Math.min(s.lv, s.th.length - 1)], ic = (SYNERGY[s.tag].icon || '');
-      out.push(s.lv > o.lv ? `<span class="up">✨ ${ic}${s.tag} 시너지 발동 (${s.n}/${nxt})</span>` : `<span>${ic}${s.tag} ${o.n}→${s.n}/${nxt}</span>`);
+  /* ---------------- 블라인드 서류 봉투 (직원 · 비품 · 공문) ---------------- */
+  // mode: 'draft'(날마다 채용 기회 / 추가면접) · 'reward'(전투 종료 보상)
+  function envFace(e) {
+    if (e.type === 'staff') { const d = UNITS[e.key]; return `${pImg(e.key, 'pt')}<b>${d.name}</b><small>${d.skill}</small><span class="envTag">직원</span>`; }
+    if (e.type === 'item') { const x = M.ITEMS[e.key]; return `<span class="em">${x.emoji}</span><b>${x.name}</b><small>${x.desc}</small><span class="envTag">비품</span>`; }
+    const m = M.MEMOS.find(q => q.id === e.id); return `<span class="em">${m.emoji}</span><b>${m.name}</b><small>${M.memoText(G, e.id)}</small><span class="envTag">공문</span>`;
+  }
+  function envDone(mode) {
+    closeModal();
+    if (mode === 'draft') { G.draftsLeft--; G.rr = 0; if (G.draftsLeft > 0) showEnvelopes('draft'); else enterPrep(); }
+    else afterRelic();
+  }
+  function showEnvelopes(mode) {
+    if (mode === 'reward') G.rr = 0;
+    const opts = M.envelopeOptions(G, 3), left = mode === 'draft' ? G.draftsLeft : 1, rc = M.envRerollCost(G);
+    let picked = false;
+    openModal(`<h2>📨 서류 봉투를 고르세요</h2>
+      <p class="sub center">${mode === 'reward' ? '오늘 근무 보상! ' : ''}봉투 3개 중 <b>1개</b> — 열기 전에는 직원·비품·공문 중 무엇인지 알 수 없어요${left > 1 ? ` · 남은 선택 <b>${left}</b>회` : ''}</p>
+      <div class="envs">${opts.map((e, i) => `<button class="env" data-i="${i}"><div class="envIn"><div class="envBack"><span class="envIcon">📨</span><b>???</b><small>봉투 ${i + 1}</small></div><div class="envFront">${envFace(e)}</div></div></button>`).join('')}</div>
+      <div class="envNote" id="envNote">&nbsp;</div>
+      <div class="row" id="envBtns"><button class="btn" id="eRe" ${G.gold < rc ? 'disabled' : ''}>🔄 새로고침 (${rc}💰)</button><button class="btn" id="eSkip">⏭ 다음으로 넘기기 (+2💰)</button></div>`, 'envbox');
+    box.querySelectorAll('.env').forEach(b => b.onclick = () => {
+      if (picked) return; picked = true;
+      const i = Number(b.dataset.i), e = opts[i], res = M.openEnvelope(G, e);
+      box.querySelectorAll('.env').forEach(x => { x.classList.add(x === b ? 'open' : 'peek'); });
+      sfx(e.type === 'staff' ? 'hire' : e.type === 'item' ? 'card' : e.id === 'bonus' ? 'gold' : 'win');
+      $('envNote').innerHTML = res.full ? `${e.type === 'staff' ? '대기석이' : '비품 슬롯이'} 가득 차서 <b>+${res.gold}💰</b>으로 바꿔 드렸어요` :
+        e.type === 'staff' ? `<b>${UNITS[e.key].name}</b> 입사! ${res.unit.pos ? '자동으로 배치했어요' : '대기석에서 기다려요'}` :
+        e.type === 'item' ? `<b>${M.ITEMS[e.key].name}</b> 획득! 비품 슬롯의 아이템을 직원에게 끌어다 장착하세요` :
+        e.id === 'bonus' ? `<b>+${res.v}💰</b> 받았어요` : `평판 <b>+${res.v}</b> 회복`;
+      $('envBtns').innerHTML = `<button class="btn go" id="eOk">${mode === 'draft' && left > 1 ? '다음 봉투 ▶' : '확인 ▶'}</button>`;
+      $('eOk').onclick = () => { sfx('click'); envDone(mode); };
+      refresh();
     });
-    const c0 = M.comboInfo(G), c1 = M.comboInfo(G2);
-    c1.forEach((c, i) => {
-      const o = c0[i]; if (c.n === o.n) return;
-      out.push(c.on ? `<span class="up">★ ${c.name} 완성!</span>` : `<span class="cb">★ ${c.name} ${o.n}→${c.n}/${c.keys.length}</span>`);
-    });
-    return out.slice(0, 5);
+    $('eRe').onclick = () => { if (picked || G.gold < rc) return; G.gold -= rc; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showEnvelopes(mode); };
+    $('eSkip').onclick = () => { if (picked) return; G.gold += 2; sfx('gold'); refresh(); envDone(mode); };
   }
-  function resumeHtml(k) {
-    let ns = 1; while (G.roster.some(u => u.key === k && u.star === ns) && ns < M.STAR_MAX) ns++;
-    const d = UNITS[k], has = ns > 1 ? { star: ns - 1 } : null, ok = M.canHire(G, k);
-    const m = M.starMul(ns), bio = BIO[k] || ['', ''];
-    const hp = Math.round(d.hp * m), atk = d.atk * m, dps = atk / d.itv;
-    const bar = (v, max) => `<i style="width:${Math.max(6, Math.min(100, v / max * 100))}%"></i>`;
-    const join = joinInfo(k);
-    return `<div class="card resume ${ok ? '' : 'dis'}" role="button" data-k="${k}" ${ok ? '' : 'disabled'}>
-      <div class="rs-head"><span>입 사 지 원 서</span><i class="stamp">${has ? '재지원' : '지원'}</i></div>
-      <div class="rs-top">
-        <div class="photo">${pImg(k, 'pt big')}</div>
-        <div class="rs-id"><b class="nm">${d.name}</b><div class="tg">${tagIcons(d.tags)}</div>
-          <div class="meta">희망 직급 <b>${RAR[d.rar]}</b> · ${bio[0]}</div>
-          <div class="meta">추천 위치 <b>${ROW[d.pref]}</b>${d.pref === 2 ? ' (탱커)' : d.pref === 0 ? ' (원거리 지원)' : ''}</div></div>
-      </div>
-      <div class="rs-quote">“${bio[1]}”</div>
-      <div class="rs-stats">
-        <div><label>체력</label><span class="bar hp">${bar(hp, 150)}</span><b>${hp}</b></div>
-        <div><label>공격력</label><span class="bar at">${bar(atk, 16)}</span><b>${atk.toFixed(1)}</b></div>
-        <div><label>초당 피해</label><span class="bar ds">${bar(dps, 12)}</span><b>${dps.toFixed(1)}</b></div>
-        <div><label>사거리</label><span class="bar rg">${bar(d.range, 200)}</span><b>${d.range}</b></div>
-      </div>
-      <div class="rs-skill"><b>✨ ${d.skill}</b>${d.cd ? `<small> · 쿨타임 ${d.cd}초</small>` : '<small> · 상시</small>'}<p>${d.desc}</p></div>
-      ${join.length ? `<div class="rs-team"><label>🧩 합류하면</label>${join.join('')}</div>` : ''}
-      ${has ? `<div class="rs-note up">⭐ 같은 직원이 있어요 → 합쳐져 <b>${stars(ns)} 진화</b>! (능력치 ×${M.starMul(ns).toFixed(1)})</div>` : ok ? '' : '<div class="rs-note">자리 부족 · 먼저 퇴사시키세요</div>'}
-    </div>`;
-  }
-  function showDraft(opts, rerolled) {
-    const first = G.day === 1;
-    openModal(`
-      <h2>📑 ${G.camp ? M.campLabel(G) : G.day + '일차'} 면접</h2>
-      <p class="sub">${first ? '첫날은 <b>세 명</b>을 뽑아 팀을 꾸려요! ' : ''}지원서 한 장을 골라 채용하세요. 남은 채용 ${G.draftsLeft}회 · 💰 ${G.gold} · 팀 ${G.roster.length}/${M.rosterCap(G)}명</p>
-      <div class="resumes">${opts.map(resumeHtml).join('')}</div>
-      <div class="row">
-        <button class="btn" id="mReroll" ${G.gold < 2 ? 'disabled' : ''}>🔄 다시 보기 (2💰)</button>
-        <button class="btn" id="mSkip">건너뛰고 +3💰</button>
-      </div>`, 'wide');
-    box.querySelectorAll('.resume').forEach(b => b.onclick = () => {
-      if (b.hasAttribute('disabled')) { toast('자리가 부족해요'); return; }
-      const k = b.dataset.k; const r = M.hire(G, k);
-      if (!r.ok) { toast('자리가 부족해요'); return; }
-      sfx(r.merged ? 'evolve' : 'hire'); G.draftsLeft--;
-      toast(r.merged ? `${M.unitName(k, 0, r.merged.star)} ${stars(r.merged.star)} 진화!` : `${UNITS[k].name} 입사!`);
-      closeModal(); refresh(); afterPick();
-    });
-    $('mReroll').onclick = () => { if (G.gold >= 2) { G.gold -= 2; G.rr = (G.rr || 0) + 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3), true); } };
-    $('mSkip').onclick = () => { G.gold += 3; G.draftsLeft--; sfx('gold'); closeModal(); refresh(); afterPick(); };
-  }
-  function afterPick() {
-    G.rr = 0;
-    if (G.draftsLeft > 0) showDraft(M.draftOptions(G, 3)); else enterPrep();
-  }
+  function afterPick() { G.rr = 0; if (G.draftsLeft > 0) showEnvelopes('draft'); else enterPrep(); }
 
   function enterPrep() {
     G.phase = 'prep'; sel = null; refresh();
@@ -277,6 +280,8 @@
       G.phase = 'over'; sfx('lose'); refresh();
       const prevBest = best();
       if (G.day > prevBest) store.set('mw_best', String(G.day));
+      const lostPts = Math.floor(Math.max(0, G.day - 1 - (G.startStage || 0) * M.STAGE_DAYS) / 3);   // 버틴 날 3일마다 1포인트
+      if (G.camp && !G.dailySeed && lostPts > 0) addPts(lostPts);
       const cpDay = Object.keys(ckpts).map(Number).filter(d => d < G.day).sort((a, b) => b - a)[0] || 0;
       const renderOver = () => {
       openModal(`
@@ -285,10 +290,12 @@
         <p class="sub center">평판이 바닥나 관리소가 마비됐습니다…</p>
         <div class="kv"><span>도달한 날</span><b>${G.day}일차</b><span>처리한 민원</span><b>${G.stats.kills}건</b>
           <span>놓친 민원</span><b>${G.stats.leaked}건</b><span>최고 기록</span><b>${Math.max(prevBest, G.day)}일차</b></div>
-        <p class="sub center">팁: 같은 직군을 모아 시너지를 켜고, 앞줄에 튼튼한 직원을 세워보세요.</p>
+        ${G.camp && !G.dailySeed && lostPts > 0 ? `<p class="award">🏅 관리비 포인트 <b>+${lostPts}</b> (버틴 날 기준)</p>` : ''}
+        <p class="sub center">팁: 같은 직원 둘을 겹쳐 합성하면 ★이 올라요. 비품은 직원에게 끌어다 장착!</p>
         <div class="row">${snapDay ? '<button class="btn go" id="mRetryDay">🔁 이 날만 다시 (' + G.day + '일차)</button>' : ''}${cpDay ? '<button class="btn" id="mRetryCp">📌 ' + cpDay + '일차부터</button>' : ''}<button class="btn" id="mRetry">🆕 처음부터</button></div>
-        <div class="row"><button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
+        <div class="row"><button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mLobbyL">🗺 스테이지 선택</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
       store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
+      $('mLobbyL').onclick = () => { sfx('click'); goLobby(); };
       $('mRetry').onclick = () => { sfx('click'); startRun(G.dailySeed ? { daily: G.dailySeed } : undefined); };
       if ($('mRetryDay')) $('mRetryDay').onclick = () => { sfx('click'); restoreFrom(snapDay); };
       if ($('mRetryCp')) $('mRetryCp').onclick = () => { sfx('click'); restoreFrom(ckpts[cpDay]); };
@@ -309,30 +316,16 @@
       ${G.endless && G.day % 3 === 0 ? `<p class="sub center">🎖️ <b>${stage}단계</b> 돌파! 다음 보스는 더 강해집니다</p>` : ''}
       <div class="kv"><span>처리한 민원</span><b>${B.kills}건</b><span>놓친 민원</span><b>${B.leaked}건</b>
         <span>일당</span><b>+${res.reward}💰</b><span>평판 회복</span><b>+${res.heal}</b></div>
-      <div class="row"><button class="btn go" id="mNext">비품 고르기 ▶</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
-    $('mNext').onclick = () => { sfx('click'); showRelicPick(); };
+      <div class="row"><button class="btn go" id="mNext">📨 서류 봉투 고르기 ▶</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
+    $('mNext').onclick = () => { sfx('click'); showEnvelopes('reward'); };
     $('mTitle').onclick = () => { sfx('click'); goTitle(); };
-  }
-
-  function showRelicPick() {
-    const opts = M.relicOptions(G, 3);
-    if (!opts.length) { G.gold += 4; toast('비품을 모두 모았어요! +4💰'); afterRelic(); return; }
-    const html = opts.map(k => `<button class="card" data-k="${k}"><span class="em">${RELICS[k].emoji}</span>
-      <span class="nm">${RELICS[k].name}</span><span class="ds">${RELICS[k].desc}</span></button>`).join('');
-    openModal(`<h2>🎁 비품 지급</h2><p class="sub">관리비 예산이 나왔어요. 한 가지를 고르세요. (영구 효과)</p>
-      <div class="cards">${html}</div>
-      <div class="row"><button class="btn" id="mSkipR">받지 않고 +4💰</button></div>`);
-    box.querySelectorAll('.card').forEach(b => b.onclick = () => {
-      G.relics.push(b.dataset.k); M.recomputeMaxRep(G); sfx('hire'); toast(`${RELICS[b.dataset.k].name} 획득!`);
-      closeModal(); afterRelic();
-    });
-    $('mSkipR').onclick = () => { G.gold += 4; closeModal(); afterRelic(); };
   }
 
   function afterRelic() {
     const P = M.campPos(G);
     if (P) {
       if (P.isFinal) {
+        const rw = M.stageReward(G); G.lastAward = rw; addPts(rw.pts, P.si, rw.stars);   // 관리비 포인트 정산
         store.set('mw_campmax', String(Math.max(campMax(), Math.min(P.gi + 1, P.reg.stages.length))));
         if (P.si === P.reg.stages.length - 1 && !G.endless) { showCampEnding(P); return; }
         showStageClear(P); return;
@@ -353,8 +346,11 @@
       <div class="title-art">🏆</div>
       <h2 class="center">${P.st.homes}세대 단지 클리어!</h2>
       <p class="sub center">평판 <b>+${sc.heal}</b> 회복 · 직원과 골드는 다음 단지 <b>${next.homes}세대</b>로 그대로 이어져요</p>
-      <p class="sub center">🎁 단지 클리어 특전 — 한 가지를 고르세요</p>
-      <div class="cards">${opts.map(k => `<button class="card" data-k="${k}"><span class="em">${M.PERKS[k].emoji}</span><span class="nm">${M.PERKS[k].name}</span><span class="ds">${M.PERKS[k].text}</span></button>`).join('')}</div>`);
+      <p class="award">🏅 관리비 포인트 <b>+${(G.lastAward || {}).pts || 0}</b> · 별점 <span class="stgStar">${starRow((G.lastAward || {}).stars || 1)}</span></p>
+      <p class="sub center">🎁 단지 클리어 특전 — 한 가지를 고르세요 (이어서 다음 단지로 진행)</p>
+      <div class="cards">${opts.map(k => `<button class="card" data-k="${k}"><span class="em">${M.PERKS[k].emoji}</span><span class="nm">${M.PERKS[k].name}</span><span class="ds">${M.PERKS[k].text}</span></button>`).join('')}</div>
+      <div class="row"><button class="btn" id="mToLobby">🏠 여기까지 하고 로비로 (포인트는 저장됐어요)</button></div>`);
+    $('mToLobby').onclick = () => { sfx('click'); goLobby(); };
     box.querySelectorAll('.card').forEach(b => b.onclick = () => {
       const r = M.applyPerk(G, b.dataset.k); sfx('hire');
       toast(b.dataset.k === 'elite' && r.key ? `${UNITS[r.key].name} 정예 영입!` : `${M.PERKS[b.dataset.k].name} 획득!`);
@@ -388,6 +384,7 @@
       openModal(`
         <div class="title-art">🎉🏔️🎉</div>
         <h2 class="center">${P.reg.name} 정복!</h2>
+        <p class="award">🏅 관리비 포인트 <b>+${(G.lastAward || {}).pts || 0}</b></p>
         <p class="sub center">100~500세대 모두 클리어! 소형 빌라단지부터 강원 대장 단지까지, 5개 단지의 평화를 지켜냈어요. 최고의 관리소장님입니다! 🎖️</p>
         <div class="kv"><span>처리한 민원</span><b>${G.stats.kills}건</b><span>놓친 민원</span><b>${G.stats.leaked}건</b>
           <span>채용 횟수</span><b>${G.stats.hires}회</b><span>남은 평판</span><b>${G.rep}</b></div>
@@ -395,12 +392,13 @@
         <div class="row">
           ${nr && nr.open ? '<button class="btn go" id="mNextReg">🌾 다음 지역으로 ▶</button>' : `<button class="btn" disabled>${nr ? nr.emoji + ' ' + nr.name + ' (곧 오픈)' : ''}</button>`}
           <button class="btn go" id="mEndless">♾️ 무한 도전 (강원 순환)</button>
-          <button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mAgain">처음부터 다시</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
+          <button class="btn" id="mJournal">📔 근무 일지</button><button class="btn" id="mAgain">처음부터 다시</button><button class="btn" id="mLobby2">🗺 스테이지 선택</button><button class="btn" id="mTitle">🏠 타이틀</button></div>`);
       store.set('mw_deck', JSON.stringify(M.deckSnapshot(G)));
+      $('mLobby2').onclick = () => { sfx('click'); goLobby(); };
       $('mJournal').onclick = () => window.MWX && MWX.showJournal(G, 'win', render);
       $('mEndless').onclick = () => { G.endless = true; closeModal(); showStageClear(P); };
       const nb = $('mNextReg'); if (nb) nb.onclick = () => { G.camp.r++; G.day = 0; closeModal(); advance(); };
-      $('mAgain').onclick = () => startRun();
+      $('mAgain').onclick = () => startRun({ stage: 0 });
       $('mTitle').onclick = () => { sfx('click'); goTitle(); };
     };
     sfx('win'); render();
@@ -460,13 +458,37 @@
     const m = M.mergeCards(G, aId, bId);
     if (!m.ok) { toast(m.why); refresh(); return; }
     const row = (u) => `<div class="mpart">${pImg(u.key, 'pt', u.star)}<small>${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)}</small></div>`;
-    if (m.mode === 'star') {   // 같은 직원 + 같은 ★ → 100% 확정 진화
-      openModal(`<h2>⭐ 진화 합성</h2>
+    if (m.mode === 'star') {   // 같은 직원 + 같은 ★ → 직접 끌어다 놓는 확률 합성
+      const pc = Math.round(m.p * 100), pa = m.a.pos && Object.assign({}, m.a.pos), pb = m.b.pos && Object.assign({}, m.b.pos);
+      const bonus = ((G.metaUp && G.metaUp.merge) || 0) * 2;
+      openModal(`<h2>⭐ 확률 합성</h2>
         <div class="mrow">${row(m.a)}<span class="plus">+</span>${row(m.b)}<span class="plus">→</span><div class="mpart">${pImg(m.a.key, 'pt', m.to)}<small>${M.unitName(m.a.key, Math.max(m.a.grade || 0, m.b.grade || 0), m.to)} ${stars(m.to)}</small></div></div>
-        <p class="sub center">같은 직원 둘을 합치면 <b>100% 확정</b>으로 ${stars(m.to)} 진화해요! (능력치 ×${M.starMul(m.to).toFixed(1)}${m.to >= 4 ? ' · 공속·사거리·스킬 대폭 강화 + 전용 스킬' : ''})</p>
-        <div class="row"><button class="btn go" id="mgo">⭐ 진화하기</button><button class="btn" id="mno">취소</button></div>`);
+        <div class="chance"><div class="chBar"><i style="width:${pc}%"></i></div><b>성공 확률 ${pc}%</b>${bonus ? `<small>(영구 강화 +${bonus}%p 포함)</small>` : ''}</div>
+        <p class="sub center"><b>성공</b>하면 ${stars(m.to)} 진화! (능력치 ×${M.starMul(m.to).toFixed(1)}${m.to >= 4 ? ' · 공속·사거리·스킬 대폭 강화' : ''})<br>
+        <b>실패</b>하면 끌어온 <b>재료 직원 1명만 사라지고</b> 위로금 <b>+${m.comfort}💰</b>을 받아요. 대상 직원은 그대로예요.</p>
+        <div class="row"><button class="btn go" id="mgo">🎲 합성하기 (${pc}%)</button><button class="btn" id="mno">취소</button></div>`, 'merge');
       $('mno').onclick = () => { closeModal(); refresh(); };
-      $('mgo').onclick = () => { const u = M.mergeStar(G, aId, bId); sel = u ? u.id : null; sfx('evolve'); closeModal(); refresh(); toast(u ? `${M.unitName(u.key, u.grade || 0, u.star)} ${stars(u.star)} 진화!` : '진화 실패'); };
+      $('mgo').onclick = () => {
+        box.innerHTML = '<div class="rolling"><div class="dice">🎲</div><p>합성 중…</p></div>';
+        let n = 0; const tk = setInterval(() => { sfx('card'); if (++n >= 3) clearInterval(tk); }, 280);
+        setTimeout(() => {
+          const r = M.mergeStarRoll(G, aId, bId);
+          if (!r.ok) { closeModal(); refresh(); toast(r.why || '합성할 수 없어요'); return; }
+          if (r.success) {
+            sel = r.unit.id; sfx('evolve');
+            if (pb) { fxAt(pb, 'ok'); }
+            openModal(`<h2 class="okT">🎉 합성 성공!</h2><div class="mresult ok"><span class="sp s1">✨</span><span class="sp s2">⭐</span><span class="sp s3">✨</span>${pImg(r.unit.key, 'pt big', r.star)}<p>${M.unitName(r.unit.key, r.unit.grade || 0, r.star)} <b>${stars(r.star)}</b></p></div>
+              <div class="row"><button class="btn go" id="mok">확인</button></div>`, 'merge');
+          } else {
+            sfx('mergefail'); if (pa) fxAt(pa, 'fail'); else if (pb) fxAt(pb, 'fail');
+            openModal(`<h2 class="failT">💥 합성 실패…</h2><div class="mresult fail">${pImg(m.a.key, 'pt big gone', m.a.star)}<p>재료로 쓴 <b>${UNITS[m.a.key].name} ${stars(m.a.star)}</b>가 사라졌어요</p>
+              <p class="sub center">위로금 <b>+${r.comfort}💰</b> · <b>${UNITS[r.target.key].name} ${stars(r.target.star)}</b>는 그대로 남아 있어요 (다시 도전!)</p></div>
+              <div class="row"><button class="btn go" id="mok">확인</button></div>`, 'merge');
+          }
+          $('mok').onclick = () => { closeModal(); refresh(); };
+          refresh();
+        }, 950);
+      };
       return;
     }
     const cards = m.cards.map(c => `<div class="mc g${c.grade}"><b>${M.gradeName(m.a.key, c.grade)}</b><span>${Math.round(c.p * 1000) / 10}%</span></div>`).join('');
@@ -503,12 +525,19 @@
     return { x: (ev.clientX - r.left) * VIEW.w / r.width, y: (ev.clientY - r.top) * VIEW.h / r.height + VIEW.oy };
   }
   const inZone = (p) => p.x >= ZONE.x0 - 40 && p.x <= ZONE.x1 + 40 && p.y >= ZONE.y0 - 40 && p.y <= ZONE.y1 + 40;
-  let drag = null, mergeFrom = null;
+  let drag = null, mergeFrom = null, selItem = null;
+  // 준비 화면에서도 쓰는 짧은 도트 이펙트 (합성 성공·실패, 비품 장착)
+  const prepFx = [];
+  function fxAt(pos, kind) {
+    const col = kind === 'fail' ? '#ff6b6b' : kind === 'eq' ? '#9fe8ff' : '#ffd23f';
+    prepFx.push({ k: 'ring', x: pos.x, y: pos.y + 14, r0: 8, r1: 70, col, dur: .6, t: 0 }, { k: 'burst', x: pos.x, y: pos.y, r: kind === 'eq' ? 40 : 80, col, n: kind === 'eq' ? 10 : 24, big: kind === 'ok', dur: .8, t: 0 });
+  }
   cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', (ev) => {
     if (!G || G.phase !== 'prep') return;
     const p = worldPos(ev), u = M.unitNear(G, p.x, p.y - 6, 42), prevSel = sel;
     if (mergeFrom) { const f = mergeFrom; mergeFrom = null; if (u && u.id !== f) { showMerge(f, u.id); return; } }
+    if (selItem != null && u) { equipTo(u.id); return; }
     if (u) {
       sel = u.id; drag = { id: u.id, sp: Object.assign({}, u.pos), ox: u.pos.x - p.x, oy: u.pos.y - p.y, moved: false, sx: p.x, sy: p.y, wasSel: prevSel === u.id };
       try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
@@ -542,6 +571,7 @@
   $('bench').addEventListener('click', (ev) => {
     if (!G || G.phase !== 'prep') return;
     const card = ev.target.closest('.ucard');
+    if (card && selItem != null) { equipTo(Number(card.dataset.id)); return; }
     if (card && mergeFrom) { const f = mergeFrom, id = Number(card.dataset.id); mergeFrom = null; if (id !== f) { showMerge(f, id); return; } }
     if (card) { const id = Number(card.dataset.id); sel = sel === id ? null : id; sfx('card'); refresh(); return; }
     const cur = selUnit();
@@ -550,6 +580,42 @@
   $('benchBox').addEventListener('click', (ev) => {
     if (ev.target.closest('#bench')) return;
     const cur = selUnit(); if (G && G.phase === 'prep' && cur && cur.pos) { M.benchUnit(G, cur.id); sel = null; refresh(); }
+  });
+
+  // ---- 비품 슬롯: 끌어서 직원 위에 놓기(또는 비품을 누른 뒤 직원을 누르기) ----
+  function equipTo(unitId) {
+    const i = selItem; selItem = null;
+    if (!G || G.phase !== 'prep' || i == null) { refresh(); return; }
+    const r = M.equipItem(G, i, unitId);
+    if (!r.ok) { toast(r.why); sfx('click'); refresh(); return; }
+    const u = G.roster.find(x => x.id === unitId); sel = unitId; sfx('card');
+    if (u && u.pos) fxAt(u.pos, 'eq');
+    toast(`${M.ITEMS[r.key].emoji} ${M.ITEMS[r.key].name} 장착! ${UNITS[u.key].name}`);
+    refresh();
+  }
+  let idrag = null, ghost = null;
+  $('items').addEventListener('pointerdown', (ev) => {
+    const el = ev.target.closest('.islot'); if (!el || !G || G.phase !== 'prep') return;
+    idrag = { i: Number(el.dataset.i), sx: ev.clientX, sy: ev.clientY, moved: false };
+    ev.preventDefault();
+  });
+  window.addEventListener('pointermove', (ev) => {
+    if (!idrag) return;
+    if (!idrag.moved && Math.hypot(ev.clientX - idrag.sx, ev.clientY - idrag.sy) < 8) return;
+    if (!idrag.moved) { idrag.moved = true; ghost = document.createElement('div'); ghost.className = 'itemGhost'; ghost.textContent = M.ITEMS[G.items[idrag.i]].emoji; document.body.appendChild(ghost); }
+    ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+  });
+  window.addEventListener('pointerup', (ev) => {
+    if (!idrag) return;
+    const d = idrag; idrag = null;
+    if (ghost) { ghost.remove(); ghost = null; }
+    if (!G || G.phase !== 'prep') return;
+    if (!d.moved) { selItem = selItem === d.i ? null : d.i; sfx('card'); if (selItem != null) toast('장착할 직원을 누르세요 (필드 또는 대기석)'); refresh(); return; }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    selItem = d.i;
+    if (el === cv) { const p = worldPos(ev), u = M.unitNear(G, p.x, p.y - 6, 46); if (u) { equipTo(u.id); return; } }
+    const card = el && el.closest && el.closest('.ucard'); if (card) { equipTo(Number(card.dataset.id)); return; }
+    selItem = null; refresh();
   });
 
   $('combos').addEventListener('click', (ev) => {
@@ -597,7 +663,7 @@
   $('bMore').onclick = () => {
     if (G.phase !== 'prep') return;
     if (G.gold < 3) { toast('골드가 부족해요'); return; }
-    G.gold -= 3; G.draftsLeft = 1; sfx('click'); refresh(); showDraft(M.draftOptions(G, 3));
+    G.gold -= 3; G.draftsLeft = 1; sfx('click'); refresh(); showEnvelopes('draft');
   };
   $('bGo').onclick = startBattle;
   $('bPause').onclick = () => togglePause();
@@ -666,10 +732,16 @@
     // 대기석
     const bench = M.benchUnits(G);
     const nd = M.nextFreeSlotDay(G);
-    $('benchCount').textContent = `· 배치 ${M.boardUnits(G).length}/${M.boardLimit(G)}${nd ? ` (${nd}일차에 +1)` : ''} · 대기 ${bench.length}/${M.benchMax(G)}`;
+    $('benchCount').textContent = `· 배치 ${M.boardUnits(G).length}/${M.boardLimit(G)} · 대기 ${bench.length}/${M.benchMax(G)}`; $('benchCount').title = nd ? `${nd}일차에 배치 자리 +1` : '';
     let bh = bench.map(unitCard).join('');
     for (let i = bench.length; i < M.benchMax(G); i++) bh += '<div class="slot">빈자리</div>';
     $('bench').innerHTML = bh;
+    const its = G.items || [];
+    if (selItem != null && !its[selItem]) selItem = null;
+    $('itemCount').textContent = `· ${its.length}/${M.ITEM_SLOTS}`;
+    let ih = its.map((k, i) => { const x = M.ITEMS[k]; return `<div class="islot ${selItem === i ? 'sel' : ''}" data-i="${i}" title="${x.name}: ${x.desc}"><span class="ie">${x.emoji}</span><small>${x.name}</small></div>`; }).join('');
+    for (let i = its.length; i < M.ITEM_SLOTS; i++) ih += '<div class="slot">빈칸</div>';
+    $('items').innerHTML = ih;
 
     // 정보
     const u = selUnit();
@@ -680,10 +752,12 @@
         <span class="k">${d.skill}</span>: ${d.desc}<br>
         ${(u.inherit || []).map(k => `<span class="k">+ ${UNITS[k].skill}</span> (${UNITS[k].name}): ${UNITS[k].desc}<br>`).join('')}
         ${G.camp ? M.awakenInfo(G, u.key).map(a => a.on ? `<span class="k aw">✨ 각성${a.tier}차 ${a.name}</span>: ${a.desc}<br>` : `<span class="aw off">🔒 ${a.homes}세대 각성: ${a.name}</span><br>`).join('') : ''}
+        ${(u.items || []).length ? '🎒 ' + u.items.map((k, si) => `<span class="eqi" data-s="${si}" title="${M.ITEMS[k].name}: ${M.ITEMS[k].desc} (눌러서 해제)">${M.ITEMS[k].emoji} ${M.ITEMS[k].name} ✕</span>`).join(' ') + '<br>' : ''}
         <button class="mini" id="iBench">${u.pos ? '⬇ 대기석으로' : ''}</button>
         <button class="mini" id="iMerge">🧬 합성</button>
         <button class="mini" id="iSell">퇴사 (+${1 + u.star + 2 * (u.grade || 0)}💰)</button>`;
       $('iMerge').onclick = () => { if (!prep) return; mergeFrom = u.id; toast('합성할 짝을 누르세요 (배치된 직원 또는 대기석). 끌어서 겹쳐도 돼요'); };
+      $('info').querySelectorAll('.eqi').forEach(el => el.onclick = () => { if (!prep) return; const r = M.unequipItem(G, u.id, Number(el.dataset.s)); if (!r.ok) toast(r.why); else sfx('click'); refresh(); });
       const ib = $('iBench'); if (ib) { if (!u.pos) ib.remove(); else ib.onclick = () => { M.benchUnit(G, u.id); sel = null; refresh(); }; }
       $('iSell').onclick = () => { if (prep) { M.sell(G, u.id); sel = null; sfx('click'); refresh(); } };
     } else {
@@ -1147,8 +1221,9 @@
     const star = u.star || 1, k = lblK(), narrow = VIEW.w < 700;
     const nm = M.unitName(u.key, u.grade || 0, star);
     const col = star >= 5 ? '#ffd23f' : star >= 4 ? '#e8c3ff' : (u.grade ? M.GRADES[u.grade].col : '#ffffff');
-    const full = nm + ' ★' + star, shortNm = nm.replace(/\s+/g, '');
-    return [{ text: narrow ? shortNm.slice(0, 3) + ' ★' + star : full, short: shortNm.slice(0, 2) + ' ★' + star, size: Math.round(11 * k), col }];
+    const eq = (u.items || []).map(k => M.ITEMS[k] ? M.ITEMS[k].emoji : '').join('');
+    const full = nm + ' ★' + star + eq, shortNm = nm.replace(/\s+/g, '');
+    return [{ text: narrow ? shortNm.slice(0, 3) + ' ★' + star + eq : full, short: shortNm.slice(0, 2) + ' ★' + star + eq, size: Math.round(11 * k), col }];
   }
   function buildLabelPlan() {
     labelPlan = new Map();
@@ -1251,6 +1326,7 @@
         drawUnit(u, x, y - (dragging ? 10 : 4), ts, { seed: u.id, showStar: true });
       });
     }
+    for (let i = prepFx.length - 1; i >= 0; i--) { const v = prepFx[i]; v.t += 1 / 60; if (v.t >= v.dur) prepFx.splice(i, 1); else drawVfx(v); }
     if (B && G && G.phase === 'battle') {   // 단지 경계(민원 대기 구역) — 좁은 화면에서도 얇게 보이게
       const bx = M.SEE_X, wide = VIEW.w > 700;
       ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,' + (wide ? .28 : .4) + ')'; ctx.lineWidth = wide ? 2 : 1.5; ctx.setLineDash(wide ? [10, 9] : [6, 6]); ctx.beginPath(); ctx.moveTo(bx, 120); ctx.lineTo(bx, 470); ctx.stroke(); ctx.setLineDash([]);

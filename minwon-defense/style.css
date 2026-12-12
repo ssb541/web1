@@ -301,3 +301,104 @@ textarea.inp{min-height:64px;resize:vertical;font-size:12px}
 .newUnits .nu small{font-size:10px;color:var(--sub);text-align:center}
 .nextRegion{margin:4px 0 10px;text-align:center;font-size:13px}
 .aw{color:#c9a8ff}.aw.off{color:var(--sub);opacity:.75}
+
+/* ===== 2차 개편: 슬롯 2분할 · 비품 · 봉투 · 로비 · 확률 합성 ===== */
+.benchBox.split{display:grid;grid-template-columns:1.35fr 1fr;gap:8px;align-items:start}
+.benchBox.split .half{min-width:0}
+.benchBox.split .half + .half{border-left:1px dashed var(--line);padding-left:8px}
+.benchBox.split #bench{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;min-height:0}
+.benchBox.split #items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;min-height:0}
+.benchBox.split .slot,.benchBox.split .ucard,.benchBox.split .islot{width:auto;max-width:none;min-height:50px;height:auto;flex:none}
+.benchBox.split #items .slot,.benchBox.split #items .islot{min-height:38px}
+.islot small{display:none}
+.pc2 .benchBox.split .bench{flex-wrap:wrap}
+.islot{position:relative;border-radius:10px;border:2px solid #6aa0c8;background:linear-gradient(#2a4260,#22344f);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:0;cursor:grab;user-select:none;touch-action:none;color:var(--txt)}
+.islot .ie{font-size:22px;line-height:1.1}
+.islot small{font-size:9px;color:var(--sub);white-space:nowrap}
+.islot.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,179,71,.55)}
+.itemGhost{position:fixed;z-index:60;font-size:34px;transform:translate(-50%,-60%);pointer-events:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+.eqi{display:inline-block;background:#2a4260;border:1px solid #6aa0c8;border-radius:8px;padding:0 6px;margin:0 2px 2px 0;cursor:pointer;font-size:12px;color:var(--txt)}
+.eqi:hover{border-color:var(--bad)}
+
+/* 로비 */
+.box.lobby{max-width:760px}
+.lobbyTop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.lobbyTop h2{margin:0}
+.ptsBadge{background:#3a3220;border:1px solid var(--gold);color:var(--gold);border-radius:999px;padding:4px 12px;font-size:13px;white-space:nowrap}
+.ptsBadge b{font-size:16px}
+.chapTabs{display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap}
+.chap{flex:1 1 200px;border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;background:var(--card)}
+.chap.on{border-color:var(--accent);background:#3b3426}
+.chap.lock{opacity:.55;border-style:dashed}
+.chap b{color:var(--accent);margin-right:4px}
+.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}
+.stg{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px 10px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--txt);text-align:center;cursor:pointer;font:inherit;min-width:0}
+.stg:hover:not(:disabled){border-color:var(--accent);transform:translateY(-2px)}
+.stg.done{border-color:#7be0a0}
+.stg.lock{opacity:.5;cursor:not-allowed;border-style:dashed}
+.stgNo{font-weight:800;color:var(--gold);font-size:15px}
+.stg.lock .stgNo{color:var(--sub)}
+.stgEm{font-size:34px;line-height:1.1}
+.stg b{font-size:12.5px}
+.stg small{font-size:10.5px;color:var(--sub);line-height:1.35;min-height:28px}
+.stgStar{color:var(--gold);letter-spacing:1px;font-size:13px}
+.stgStar i{font-style:normal;color:#4a5886}
+@media (max-width:640px){.stages{grid-template-columns:repeat(2,1fr)}}
+.ups{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.up{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.up .em{font-size:30px}
+.up .ut{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.up .ut small{color:var(--sub);font-size:12px}
+.up .btn{flex:none;min-width:70px}
+.pips{display:flex;gap:4px;margin-top:2px}
+.pips i{width:16px;height:7px;border-radius:4px;background:#3a4570}
+.pips i.on{background:var(--gold)}
+.award{text-align:center;margin:6px 0;color:var(--gold);font-size:14px}
+.award b{font-size:18px}
+
+/* 블라인드 서류 봉투 */
+.box.envbox{max-width:720px}
+.envs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 6px;perspective:900px}
+.env{background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;min-width:0}
+.envIn{position:relative;height:210px;transition:transform .7s cubic-bezier(.3,1.3,.5,1);transform-style:preserve-3d}
+.envBack,.envFront{position:absolute;inset:0;backface-visibility:hidden;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px;text-align:center}
+.envBack{background:linear-gradient(160deg,#d9c48a,#b99a55);border:3px solid #7a5f2a;color:#4a3410;box-shadow:0 6px 14px rgba(0,0,0,.35)}
+.envBack::before{content:'';position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(#c9b073,#d9c48a);clip-path:polygon(0 0,100% 0,50% 100%);border-radius:12px 12px 0 0;opacity:.8}
+.envBack .envIcon{font-size:46px;position:relative;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.envBack b{font-size:22px;position:relative;letter-spacing:.15em}
+.envBack small{position:relative;opacity:.7}
+.envFront{transform:rotateY(180deg);background:#fbf6e8;color:#2b2540;border:3px solid #cfc3a0}
+.envFront .em{font-size:50px;line-height:1.1}
+.envFront b{font-size:16px}
+.envFront small{font-size:12px;color:#5a5470;line-height:1.4}
+.envFront .pt{width:72px;height:86px;object-fit:contain}
+.envTag{position:absolute;top:6px;left:8px;background:#2b2540;color:#fff;border-radius:6px;padding:0 7px;font-size:11px}
+.env:hover:not(.open):not(.peek) .envIn{transform:translateY(-6px) rotate(-1.5deg)}
+.env.open .envIn,.env.peek .envIn{transform:rotateY(180deg)}
+.env.open .envFront{box-shadow:0 0 0 3px var(--accent),0 0 26px rgba(255,200,80,.7)}
+.env.peek{opacity:.5;filter:grayscale(.5)}
+.envNote{min-height:22px;text-align:center;font-size:13.5px;color:var(--txt);margin:6px 0}
+.envNote b{color:var(--gold)}
+@media (max-width:560px){.envIn{height:170px}.envBack .envIcon{font-size:36px}.envFront .em{font-size:38px}.envFront .pt{width:56px;height:68px}}
+
+/* 확률 합성 */
+.chance{margin:8px 0;text-align:center}
+.chBar{height:14px;border-radius:8px;background:#3a4570;overflow:hidden;border:1px solid var(--line);max-width:340px;margin:0 auto 4px}
+.chBar i{display:block;height:100%;background:linear-gradient(90deg,#ff9a4d,#ffd23f 60%,#7be0a0)}
+.chance b{font-size:18px;color:var(--gold)}
+.chance small{display:block;color:var(--sub)}
+.rolling{text-align:center;padding:30px 0}
+.rolling .dice{font-size:64px;animation:diceRoll .45s linear infinite}
+@keyframes diceRoll{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.2)}100%{transform:rotate(360deg) scale(1)}}
+.okT{text-align:center;color:var(--gold);animation:pop .5s ease-out}
+.failT{text-align:center;color:var(--bad);animation:shake .5s}
+.mresult{position:relative;text-align:center;margin:8px 0}
+.mresult .pt.big{width:110px;height:132px;object-fit:contain}
+.mresult.ok .pt.big{animation:pop .6s ease-out;filter:drop-shadow(0 0 14px rgba(255,210,63,.9))}
+.mresult.fail .gone{filter:grayscale(1) brightness(.6);opacity:.5;animation:shake .5s}
+.mresult .sp{position:absolute;font-size:26px;animation:spark 1.2s ease-out infinite}
+.mresult .s1{left:22%;top:8%}.mresult .s2{right:22%;top:0;animation-delay:.3s}.mresult .s3{left:34%;bottom:20%;animation-delay:.6s}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+@keyframes spark{0%{transform:scale(0) rotate(0);opacity:1}70%{opacity:1}100%{transform:scale(1.5) rotate(120deg);opacity:0}}
