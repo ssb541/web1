@@ -240,20 +240,110 @@
       draftsLeft: 3,         // 오늘 남은 채용 횟수 (첫날은 3명으로 시작)
       wave: null,
       stats: { kills: 0, leaked: 0, hires: 0 },
+      items: [],             // 비품 아이템 슬롯 (장착 전 보관함)
+      metaUp: { gold: 0, atk: 0, hp: 0, merge: 0 },   // 로비 영구 강화 단계 (로비에서 구매한 값을 판 시작 때 복사)
+      envN: 0,
       endless: false,
     };
   }
+
+  /* ---------- 로비 영구 강화 · 장착 비품 · 블라인드 봉투 ---------- */
+  const META_STEP = { atk: 0.03, hp: 0.03, merge: 0.02, gold: 1 };   // 한 단계당 효과
+  const META_MAX = 5;
+  const META_UP = {
+    gold:  { name: '비상금 두둑', emoji: '💰', text: '시작 골드 +1 / 단계' },
+    atk:   { name: '현장 교육', emoji: '🗡️', text: '직원 공격력 +3% / 단계' },
+    hp:    { name: '근무 환경 개선', emoji: '🛡️', text: '직원 체력 +3% / 단계' },
+    merge: { name: '행운의 도장', emoji: '🎲', text: '합성 성공 확률 +2%p / 단계' },
+  };
+  const metaCost = (lv) => 3 + 2 * lv;   // 0→1단계 3점, 1→2단계 5점 …
+  const ITEM_SLOTS = 6, ITEM_PER_UNIT = 2;
+  // 장착형 비품: 직원에게 끌어다 놓으면 그 직원만 강해집니다 (직원당 최대 2개)
+  const ITEMS = {
+    wrench:    { name: '몽키스패너', emoji: '🔧', desc: '공격력 +15%', mod: { atk: .15 }, w: 10 },
+    helmet:    { name: '안전모', emoji: '⛑️', desc: '체력 +20%', mod: { hp: .20 }, w: 10 },
+    energy:    { name: '에너지드링크', emoji: '🥤', desc: '공격 속도 +15%', mod: { as: .15 }, w: 8 },
+    megaphone: { name: '확성기', emoji: '📢', desc: '사거리 +12% · 타격 시 민원 둔화', mod: { range: .12, slow: 1 }, w: 6 },
+    parka:     { name: '방한복', emoji: '🧥', desc: '받는 피해 -12%', mod: { res: .12 }, w: 8 },
+    coffee:    { name: '커피믹스', emoji: '☕', desc: '스킬 쿨타임 -15%', mod: { cd: .15 }, w: 8 },
+  };
+  function itemMods(u) {
+    const m = { atk: 0, hp: 0, as: 0, range: 0, res: 0, cd: 0, slow: 0 };
+    (u.items || []).forEach(k => { const x = ITEMS[k]; if (x) for (const p in x.mod) m[p] += x.mod[p]; });
+    return m;
+  }
+  function equipItem(G, itemIdx, unitId) {
+    const u = G.roster.find(x => x.id === unitId), k = G.items[itemIdx];
+    if (!u || !k) return { ok: false, why: '장착할 수 없어요' };
+    u.items = u.items || [];
+    if (u.items.length >= ITEM_PER_UNIT) return { ok: false, why: '이 직원은 비품을 이미 ' + ITEM_PER_UNIT + '개 끼고 있어요' };
+    G.items.splice(itemIdx, 1); u.items.push(k);
+    return { ok: true, key: k };
+  }
+  function unequipItem(G, unitId, slot) {
+    const u = G.roster.find(x => x.id === unitId); if (!u || !u.items || !u.items[slot]) return { ok: false };
+    if (G.items.length >= ITEM_SLOTS) return { ok: false, why: '비품 슬롯이 가득 찼어요' };
+    G.items.push(u.items.splice(slot, 1)[0]); return { ok: true };
+  }
+  const giveBackItems = (G, u) => { (u.items || []).forEach(k => { if (G.items.length < ITEM_SLOTS) G.items.push(k); else G.gold += 2; }); u.items = []; };
+
+  // 블라인드 서류 봉투: 열기 전에는 직원/비품/공문 중 무엇인지 모릅니다
+  const MEMOS = [
+    { id: 'bonus', name: '특별 수당 공문', emoji: '💵', w: 6 },
+    { id: 'rest',  name: '복지 공문',      emoji: '🩹', w: 4 },
+  ];
+  const memoVal = (G, id) => id === 'bonus' ? 3 + Math.ceil(effDay(G) / 2) : 2;
+  const memoText = (G, id) => id === 'bonus' ? '골드 +' + memoVal(G, id) : '평판 +' + memoVal(G, id);
+  function envelopeOptions(G, n) {
+    n = n || 3;
+    return withStream(G, 'e' + G.day + ':' + (G.envN || 0) + ':' + (G.rr || 0), () => {
+      const need = G.roster.length < 3;   // 직원이 부족한 초반에는 세 봉투가 모두 직원입니다 (그래도 열기 전엔 비밀)
+      const types = [];
+      for (let i = 0; i < n; i++) { const r = rnd(); types.push(need ? 'staff' : r < 0.5 ? 'staff' : r < 0.82 ? 'item' : 'memo'); }
+      const keys = draftOptions0(G, Math.max(1, types.filter(t => t === 'staff').length));
+      return types.map(t => {
+        if (t === 'staff') return { type: 'staff', key: keys.shift() || 'rookie' };
+        if (t === 'item') { const ks = Object.keys(ITEMS), tot = ks.reduce((a, k) => a + ITEMS[k].w, 0); let x = rnd() * tot, key = ks[0]; for (const k of ks) { x -= ITEMS[k].w; if (x <= 0) { key = k; break; } } return { type: 'item', key }; }
+        const tot = MEMOS.reduce((a, m) => a + m.w, 0); let x = rnd() * tot, id = MEMOS[0].id; for (const m of MEMOS) { x -= m.w; if (x <= 0) { id = m.id; break; } }
+        return { type: 'memo', id };
+      });
+    });
+  }
+  const envRerollCost = (G) => 2 + (G.rr || 0);
+  // 봉투를 열어 효과를 적용합니다. 자리가 없으면 골드로 바꿔 줍니다.
+  function openEnvelope(G, env) {
+    G.envN = (G.envN || 0) + 1;
+    if (env.type === 'staff') {
+      if (G.roster.length >= rosterCap(G)) { G.gold += 3; return Object.assign({ full: true, gold: 3 }, env); }
+      G.stats.hires++;
+      const u = { id: G.nextId++, key: env.key, star: 1, grade: 0, pos: null }; G.roster.push(u);
+      if (boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
+      return Object.assign({ unit: u }, env);
+    }
+    if (env.type === 'item') {
+      if (G.items.length >= ITEM_SLOTS) { G.gold += 3; return Object.assign({ full: true, gold: 3 }, env); }
+      G.items.push(env.key); return Object.assign({}, env);
+    }
+    const v = memoVal(G, env.id);
+    if (env.id === 'bonus') G.gold += v; else G.rep = Math.min(G.maxRep, G.rep + v);
+    return Object.assign({ v }, env);
+  }
+  // 단지 클리어 별점(평판이 많이 남을수록 높음)과 영구 재화 '관리비 포인트'
+  const stageStars = (G) => { const r = G.rep / Math.max(1, G.maxRep); return r >= 0.8 ? 3 : r >= 0.5 ? 2 : 1; };
+  function stageReward(G) { const P = campPos(G), st = stageStars(G); return { stars: st, pts: st + (P ? P.gi : 0) }; }
+  const MERGE_P = [0, 0.80, 0.65, 0.45, 0.30];   // ★1→2, ★2→3, ★3→4, ★4→5 합성 기본 성공 확률
+  const mergeChance = (G, star) => Math.min(0.95, (MERGE_P[star] || 0) + META_STEP.merge * ((G.metaUp && G.metaUp.merge) || 0));
 
   function relicMods(G) {
     const m = { hp: 0, atk: 0, spd: 0, cd: 0, range: 0, gold: 0, regen: 0, stunStart: 0, slots: 0, bench: 0, maxRep: 0, repHeal: 0, burn: 0, regenP: 0, chain: 0, res: 0, startShield: 0 };
     G.relics.forEach(k => { const r = RELICS[k].mod; for (const p in r) m[p] += r[p]; });
     return m;
   }
-  function boardLimit(G) { return Math.min(9, 3 + Math.floor((G.day - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0)); }
+  function boardLimit(G) { return Math.min(9, 3 + Math.floor((G.day - (G.dayOff || 0) - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0)); }
   const slotCost = (G) => 6 + 4 * (G.extraSlots || 0);
   function nextFreeSlotDay(G) { // 날짜가 지나면서 자연스럽게 늘어나는 다음 날짜 (없으면 0)
     for (let d = G.day + 1; d <= G.day + 12; d++) {
-      if (3 + Math.floor((d - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0) > boardLimit(G) && boardLimit(G) < 9) return d;
+      if (3 + Math.floor((d - (G.dayOff || 0) - 1) / 2) + relicMods(G).slots + (G.extraSlots || 0) > boardLimit(G) && boardLimit(G) < 9) return d;
     }
     return 0;
   }
@@ -319,6 +409,7 @@
     comboInfo(G).forEach(c => { if (c.on) { const e = COMBOS.find(x => x.id === c.id).eff; for (const p in e) m[p] = (m[p] || 0) + e[p]; } });
     if (G.snack) m.atk += 0.15;
     if (G.boost) { m.atk += 0.05 * G.boost; m.hp += 0.05 * G.boost; }   // 현장 강화
+    if (G.metaUp) { m.atk += META_STEP.atk * (G.metaUp.atk || 0); m.hp += META_STEP.hp * (G.metaUp.hp || 0); }   // 로비 영구 강화
     const mg = boardUnits(G).filter(u => hasSk(u, 'manager'));
     m.aura = mg.reduce((a, u) => a + 0.10 + 0.05 * (u.star - 1), 0);
     return m;
@@ -356,42 +447,29 @@
     return res;
   }
 
-  function canHire(G, key) {
-    if (G.roster.some(u => u.key === key && u.star === 1)) return true;   // 바로 합쳐져 진화
-    return G.roster.length < rosterCap(G);
-  }
-  // 같은 직원·같은 ★ 둘이 모이면 자동으로 한 단계 진화 (연쇄 가능)
+  function canHire(G, key) { return G.roster.length < rosterCap(G); }
+  // 같은 직원·같은 ★ 둘을 직접 합치면 확률로 한 단계 진화합니다 (자동 합성은 없습니다)
   function evolvePair(G, a, b) {
     const pos = (b.pos || a.pos) ? Object.assign({}, b.pos || a.pos) : null;
     G.roster = G.roster.filter(x => x !== a && x !== b);
     const inh = []; [a, b].forEach(p => (p.inherit || []).forEach(k => { if (k !== a.key && !inh.includes(k)) inh.push(k); }));
-    const u = { id: G.nextId++, key: a.key, star: a.star + 1, grade: Math.max(a.grade || 0, b.grade || 0), inherit: inh, pos: null };
+    const u = { id: G.nextId++, key: a.key, star: a.star + 1, grade: Math.max(a.grade || 0, b.grade || 0), inherit: inh, pos: null, items: [] };
+    (b.items || []).concat(a.items || []).forEach(k => { if (u.items.length < ITEM_PER_UNIT) u.items.push(k); else if (G.items.length < ITEM_SLOTS) G.items.push(k); else G.gold += 2; });
     G.roster.push(u); if (pos) u.pos = pos;
     G.stats.evos = (G.stats.evos || 0) + 1;
     return u;
   }
-  function autoEvolve(G, u) {
-    for (;;) {
-      if (u.star >= STAR_MAX) return u;
-      const o = G.roster.find(x => x !== u && x.key === u.key && x.star === u.star);
-      if (!o) return u;
-      u = evolvePair(G, o.pos && !u.pos ? o : u, o.pos && !u.pos ? u : o);
-    }
-  }
   function hire(G, key) {
-    const pair = G.roster.some(u => u.key === key && u.star === 1);
-    if (!pair && G.roster.length >= rosterCap(G)) return { ok: false };
+    if (G.roster.length >= rosterCap(G)) return { ok: false };
     G.stats.hires++;
-    let u = { id: G.nextId++, key, star: 1, grade: 0, pos: null };
-    G.roster.push(u);
-    u = autoEvolve(G, u);
-    if (!u.pos && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
-    return u.star > 1 ? { ok: true, merged: u } : { ok: true, unit: u };
+    const u = { id: G.nextId++, key, star: 1, grade: 0, pos: null }; G.roster.push(u);
+    if (boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
+    return { ok: true, unit: u };
   }
   function sell(G, id) {
     const i = G.roster.findIndex(u => u.id === id);
     if (i < 0) return 0;
-    const g = 1 + G.roster[i].star + 2 * (G.roster[i].grade || 0); G.roster.splice(i, 1); G.gold += g; return g;
+    const g = 1 + G.roster[i].star + 2 * (G.roster[i].grade || 0); giveBackItems(G, G.roster[i]); G.roster.splice(i, 1); G.gold += g; return g;
   }
 
   /* ---------- 합성: 직원 두 명을 겹치면 확률로 더 높은 등급이 나와요 ---------- */
@@ -408,7 +486,7 @@
   // 후보 카드와 확률. 카드마다 따로 뽑고, 성공한 카드 중 하나를 고를 수 있어요.
   function mergeCards(G, aId, bId) {
     const c = mergeCheck(G, aId, bId); if (!c.ok) return c;
-    if (c.mode === 'star') return { ok: true, mode: 'star', a: c.a, b: c.b, to: c.a.star + 1, syn: { lost: [] } };
+    if (c.mode === 'star') return { ok: true, mode: 'star', a: c.a, b: c.b, to: c.a.star + 1, p: mergeChance(G, c.a.star), comfort: 2 + c.a.star, syn: { lost: [] } };
     const g = Math.max(c.a.grade || 0, c.b.grade || 0);
     const P = [[.80, .20, .01], [.60, .12, .01], [.40, .02, 0]][g] || [0, 0, 0];   // g+1, g+2, 명장
     const cards = [];
@@ -429,19 +507,22 @@
     return { lost };
   }
   function mergeRoll(G, aId, bId) {
-    const m = mergeCards(G, aId, bId); if (!m.ok) return m;
+    const m = mergeCards(G, aId, bId); if (!m.ok || m.mode === 'star') return m.ok ? { ok: false, why: '같은 직원·같은 ★은 ★ 합성을 이용하세요' } : m;
     const keys = [m.a.key, m.b.key];
     const rolls = m.cards.map(cd => ({ grade: cd.grade, p: cd.p, hit: rnd() < cd.p, key: keys[Math.floor(rnd() * 2)] }));
     const star = Math.max(m.a.star, m.b.star);
     const fail = { grade: m.g, p: 1, hit: true, fail: true, key: (m.a.grade || 0) >= (m.b.grade || 0) ? m.a.key : m.b.key };
     return { ok: true, rolls, fail, star, a: m.a, b: m.b };
   }
-  // ★ 확정 진화 (같은 직원 + 같은 ★)
-  function mergeStar(G, aId, bId) {
-    const c = mergeCheck(G, aId, bId); if (!c.ok || c.mode !== 'star') return null;
-    const u = autoEvolve(G, evolvePair(G, c.a, c.b));
-    G.stats.merges = (G.stats.merges || 0) + 1;
-    return u;
+  // ★ 확률 합성: aId(끌어온 재료)를 bId(대상) 위에 놓습니다.
+  // 성공 → 대상이 한 단계 진화 / 실패 → 재료 1명만 사라지고 위로 골드를 받으며 대상은 그대로입니다
+  function mergeStarRoll(G, aId, bId) {
+    const c = mergeCheck(G, aId, bId); if (!c.ok || c.mode !== 'star') return { ok: false, why: c.why };
+    const p = mergeChance(G, c.a.star); G.stats.merges = (G.stats.merges || 0) + 1;
+    if (rnd() < p) return { ok: true, success: true, p, unit: evolvePair(G, c.a, c.b), star: c.a.star + 1 };
+    const comfort = 2 + c.a.star;
+    giveBackItems(G, c.a); G.roster = G.roster.filter(x => x !== c.a); G.gold += comfort; G.stats.mergeFails = (G.stats.mergeFails || 0) + 1;
+    return { ok: true, success: false, p, target: c.b, comfort, star: c.a.star };
   }
   function mergeApply(G, aId, bId, pick, star) {
     const a = G.roster.find(u => u.id === aId), b = G.roster.find(u => u.id === bId);
@@ -450,7 +531,8 @@
     G.roster = G.roster.filter(u => u !== a && u !== b);
     const inh = [];   // 두 직원의 고유 기술을 모두 물려받습니다
     [a, b].forEach(p => [p.key].concat(p.inherit || []).forEach(k => { if (k !== pick.key && !inh.includes(k)) inh.push(k); }));
-    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, inherit: inh, pos: null };
+    const u = { id: G.nextId++, key: pick.key, star: star || 1, grade: pick.grade, inherit: inh, pos: null, items: [] };
+    (b.items || []).concat(a.items || []).forEach(k => { if (u.items.length < ITEM_PER_UNIT) u.items.push(k); else if (G.items.length < ITEM_SLOTS) G.items.push(k); else G.gold += 2; });
     G.roster.push(u);
     if (pos) u.pos = pos;
     G.stats.merges = (G.stats.merges || 0) + 1;
@@ -535,6 +617,7 @@
     if (t === 'dog') return 8;
     return 99;
   }
+  const EASE1 = { hp: 0.62, atk: 0.68, wave: 0.88, boss: 0.6, bossAtk: 0.55, summonT: 1.8, minion: 0.6 };   // 100세대(첫 단지) 초반 완화 배율 — 추가면접 없이도 10일차를 넘길 수 있게
   const WAVE_MUL = 0.43;           // 웨이브 총량 배율 (기존의 약 43%)
   const EN_HP_MUL = 2.4, EN_ATK_MUL = 0.7;   // 일반 민원: 체력 ×2.4, 공격력 ×0.7 (보스 제외)
   function makeWave(day, G) { if (G && G.camp) return withStream(G, 'w' + G.day, () => makeWave0(effDay(G), campPos(G))); return withStream(G, 'w' + day, () => makeWave0(day)); }
@@ -542,7 +625,7 @@
     const isBoss = P ? (P.isMini || P.isFinal) : day % 3 === 0;
     const POOL = P ? campPool(P) : WAVE_POOL, costOf = (t) => t === 'dog' ? 5 : ENEMIES[t].cost;
     const ed = day > FINAL_DAY ? FINAL_DAY + (day - FINAL_DAY) * 0.55 : day;   // 무한 모드 물량 폭증을 완만하게
-    let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1) * WAVE_MUL;   // 소수 정예: 물량은 줄이고 한 마리 한 마리를 단단하게
+    let budget = (60 + 42 * ed) * (1 + 0.03 * (ed - 1)) * (isBoss ? 0.7 : 1) * WAVE_MUL * (P && P.gi === 0 ? EASE1.wave : 1);   // 소수 정예: 물량은 줄이고 한 마리 한 마리를 단단하게
     const list = [], used = {};
     const opts = () => POOL.filter(([t, w]) => w > 0 && costOf(t) <= budget && (used[t] || 0) < waveCap(t, day));
     const add = (t) => { list.push(t); budget -= costOf(t); used[t] = (used[t] || 0) + 1; };
@@ -724,22 +807,24 @@
       fx: [], beams: [], puffs: [], proj: [], vfx: [], ghosts: [], lost: 0, nextE: 1, kills: 0, leaked: 0, mods,
       mods, hpOverride: opts.hpOverride || null,
       regenT: 5, log: [], quip: [], hadBoss: false,
+      ease: (G.camp && !opts.mode && campPos(G).gi === 0) ? EASE1 : null,
     };
     boardUnits(G).concat(opts.allies || []).forEach(ru => {
       const d = UNITS[ru.key], gm = GRADES[ru.grade || 0].m, m = starMul(ru.star) * gm;
-      const hp = d.hp * m * (1 + mods.hp);
+      const im = itemMods(ru);
+      const hp = d.hp * m * (1 + mods.hp + im.hp);
       const u = {
         id: ru.id, key: ru.key, star: ru.star, grade: ru.grade || 0,
         x: ru.pos.x, y: ru.pos.y, hx: ru.pos.x, hy: ru.pos.y, mv: MOVE[ru.key], face: 1, moving: false,
         hp, maxHp: hp,
-        atk: d.atk * m * (1 + mods.atk + (hasSk(ru, 'manager') ? 0 : mods.aura)),
-        itv: d.itv * STAR_ITV[ru.star || 1], range: d.range * (1 + mods.range) * STAR_RNG[ru.star || 1],
-        spdMul: 1 + mods.spd, t: rnd() * 0.4,
+        atk: d.atk * m * (1 + mods.atk + im.atk + (hasSk(ru, 'manager') ? 0 : mods.aura)),
+        itv: d.itv * STAR_ITV[ru.star || 1], range: d.range * (1 + mods.range + im.range) * STAR_RNG[ru.star || 1],
+        spdMul: 1 + mods.spd + im.as, t: rnd() * 0.4, res: im.res, slowHit: im.slow > 0,
         skills: (function () {
-          const list = [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 }));
+          const list = [ru.key].concat(ru.inherit || []).filter(k => UNITS[k].cd).map(k => ({ k, cdMax: Math.max(1.5, UNITS[k].cd * Math.max(0.35, 1 - mods.cd - im.cd) * STAR_CD[ru.star || 1]), cd: 0 }));
           // 기본 스킬이 없는 직원(신입 인턴, cd: 0)도 ★4 이상이면 진화 전용 스킬을 쓰도록 쿨타임 슬롯을 넣어 줍니다
           if (!UNITS[ru.key].cd && (ru.star || 1) >= 4 && EVO_FX[ru.key] && EVO_FX[ru.key][Math.min(STAR_MAX, ru.star)]) {
-            list.push({ k: ru.key, evo: true, cdMax: Math.max(1.5, 8 * (1 - mods.cd) * STAR_CD[ru.star || 1]), cd: 0 });
+            list.push({ k: ru.key, evo: true, cdMax: Math.max(1.5, 8 * Math.max(0.35, 1 - mods.cd - (im.cd || 0)) * STAR_CD[ru.star || 1]), cd: 0 });
           }
           return list;
         })(),
@@ -763,10 +848,10 @@
 
   function spawnEnemy(B, type, row, x, noQueue, hpMul) {
     const d = ENEMIES[type], sc = enemyScale(B.day), ev = B.env || {};
-    const hp = ((B.hpOverride && B.hpOverride[type]) || d.hp * sc.hp * (d.boss ? 1 : EN_HP_MUL)) * (hpMul || 1);
+    const hp = ((B.hpOverride && B.hpOverride[type]) || d.hp * sc.hp * (d.boss ? 1 : EN_HP_MUL)) * (hpMul || 1) * (B.ease ? B.ease.hp * (d.boss ? B.ease.boss : 1) : 1);
     const e = {
       id: B.nextE++, type, row, x: x == null ? W + 30 : x, y: Math.max(ZONE.y0, Math.min(ZONE.y1, LANES[row] + ri(-45, 45))),
-      hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16) * (ev.spd || 1), atk: d.atk * sc.atk * (ev.atk || 1) * (d.boss ? 1 : EN_ATK_MUL), itv: d.itv,
+      hp, maxHp: hp, spd: d.spd * (0.92 + rnd() * 0.16) * (ev.spd || 1), atk: d.atk * sc.atk * (ev.atk || 1) * (d.boss ? 1 : EN_ATK_MUL) * (B.ease ? B.ease.atk * (d.boss ? B.ease.bossAtk : 1) : 1), itv: d.itv,
       t: rnd() * d.itv, reach: d.reach, range: d.range || 0, slow: 1, slowT: 0, stunT: B.stunAll || 0,
       weakT: 0, markT: 0, burnT: 0, burnD: 0, summonT: d.summonT || 0, flash: 0, anim: 0, dead: false, bob: rnd() * 6,
     };
@@ -960,7 +1045,7 @@
   }
   function hurtUnit(B, u, dmg, from) {
     if (u.dead) return;
-    dmg *= (1 - (B.mods.res || 0)); const raw = dmg;
+    dmg *= (1 - (B.mods.res || 0)) * (1 - (u.res || 0)); const raw = dmg;
     if (u.thorns && from && from.type && !from.dead && from.x <= SEE_X) { vfx(B, { k: 'ring', x: from.x, y: from.y + 6, r0: 6, r1: 40, col: '#ffe27a', dur: .25 }); hitEnemy(B, from, raw * u.thorns, u, true); }
     if (u.shield > 0) { const a = Math.min(u.shield, dmg); u.shield -= a; dmg -= a; }
     if (dmg > 0) {
@@ -1182,7 +1267,7 @@
       if (e.stunT > 0) { e.stunT -= dt; return; }
       if (d.summon) {
         e.summonT -= dt;
-        if (e.summonT <= 0) { e.summonT = d.summonT; const s2 = spawnEnemy(B, d.summon, ri(0, 2), e.x - 10); s2.fromBoss = true; s2.y = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + ri(-40, 40))); }
+        if (e.summonT <= 0) { e.summonT = d.summonT * (B.ease ? B.ease.summonT : 1); const s2 = spawnEnemy(B, d.summon, ri(0, 2), e.x - 10, false, B.ease ? B.ease.minion : 1); s2.fromBoss = true; s2.y = Math.max(ZONE.y0, Math.min(ZONE.y1, e.y + ri(-40, 40))); }
       }
       e.t -= dt;
       enemySkill(B, e, dt, U);
@@ -1424,7 +1509,15 @@
     const P = campPos(G); if (!P) return null;
     return `${P.reg.name} ${P.st.homes}세대${P.cycle ? '+' + P.cycle : ''} · ${P.local}/${STAGE_DAYS}일차`;
   }
-  function newCampaign() { const G = newGame(); G.camp = { r: 0 }; return G; }
+  // up: 로비 영구 강화 단계, si: 시작 단지(0=100세대). 뒤 단지부터 시작하면 그 단지에 맞는 출발 지원금·자리를 받습니다
+  function newCampaign(up, si) {
+    const G = newGame(); G.camp = { r: 0 };
+    if (up) G.metaUp = { gold: up.gold || 0, atk: up.atk || 0, hp: up.hp || 0, merge: up.merge || 0 };
+    G.gold += 2 + META_STEP.gold * G.metaUp.gold;   // 초반 완화: 기본 시작 골드 6 → 8
+    si = Math.max(0, Math.min(REGIONS[0].stages.length - 1, si | 0));
+    if (si > 0) { G.day = si * STAGE_DAYS + 1; G.dayOff = si * (STAGE_DAYS - 4); G.gold += 4 * si; G.draftsLeft = 3 + si; G.startStage = si; }
+    return G;
+  }
   function unlockedKeys(G, giOverride) {
     const gi = giOverride != null ? giOverride : (G.camp ? campPos(G).gi : 99);
     return Object.keys(UNITS).filter(k => (UNLOCK_AT[k] || 0) <= gi);
@@ -1506,8 +1599,8 @@
     else if (id === 'elite') {
       const P = campPos(G), pool = unlockedKeys(G, P ? P.gi + 1 : 99).filter(k => UNITS[k].rar >= 2 || (UNLOCK_AT[k] || 0) >= (P ? P.gi + 1 : 0));
       const key = pool[Math.floor(rnd() * pool.length)] || 'guard';
-      if (G.roster.length < rosterCap(G) || G.roster.some(x => x.key === key && x.star === 1)) {
-        let u = { id: G.nextId++, key, star: 1, grade: 1, pos: null }; G.roster.push(u); u = autoEvolve(G, u);
+      if (G.roster.length < rosterCap(G)) {
+        const u = { id: G.nextId++, key, star: 1, grade: 1, pos: null }; G.roster.push(u);
         if (!u.pos && boardUnits(G).length < boardLimit(G)) autoPlaceOne(G, u);
         return { key };
       }
@@ -1527,7 +1620,8 @@
     setSeed, newGame, relicMods, boardLimit, benchMax, rosterCap, boardUnits, benchUnits, unitNear, placeUnit, slotCost, buySlot, nextFreeSlotDay,
     synergyInfo, calcMods, draftOptions, relicOptions, canHire, hire, sell, autoArrange, autoPlaceOne,
     benchUnit, makeWave, waveSummary, createBattle, stepBattle, applyDayResult,
-    recomputeMaxRep, nextDay, startRun, deckSnapshot, validDeck, aceUnits, gameFromDeck, createRush, createRaid, RAID_HP, RAID_SECONDS, RAID_STAGES, raidStageInfo, stageForDay, BOOST_MAX, boostCost, buyBoost, buyRelic, RELIC_BUY_COST, relicBuyPool, unitPower, useActive, ACTIVE_CD, withStream, COMBOS, comboInfo, mergeCards, mergeRoll, mergeApply, mergeStar, autoEvolve, STAR_MAX, starMul, starName, EVO_NAMES, EVO_SKILL, EVO_FX, STAR_SK, GRADES, gradeName, unitName,
+    META_STEP, META_MAX, META_UP, metaCost, ITEM_SLOTS, ITEM_PER_UNIT, ITEMS, itemMods, equipItem, unequipItem, MEMOS, memoText, envelopeOptions, envRerollCost, openEnvelope, stageStars, stageReward, MERGE_P, mergeChance, mergeStarRoll,
+    recomputeMaxRep, nextDay, startRun, deckSnapshot, validDeck, aceUnits, gameFromDeck, createRush, createRaid, RAID_HP, RAID_SECONDS, RAID_STAGES, raidStageInfo, stageForDay, BOOST_MAX, boostCost, buyBoost, buyRelic, RELIC_BUY_COST, relicBuyPool, unitPower, useActive, ACTIVE_CD, withStream, COMBOS, comboInfo, mergeCards, mergeRoll, mergeApply, STAR_MAX, starMul, starName, EVO_NAMES, EVO_SKILL, EVO_FX, STAR_SK, GRADES, gradeName, unitName,
   };
   root.MW = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
