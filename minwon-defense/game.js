@@ -1116,12 +1116,6 @@
   const lblK = () => VIEW.w < 700 ? 1.35 : 1;   // 좁은 화면에서는 판이 작게 보여 글자를 키웁니다
   const fontFor = (size) => `bold ${size}px "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif`;
   function textW(text, size) { ctx.font = fontFor(size); return ctx.measureText(text).width; }
-  function cutText(text, size, maxW) {
-    if (textW(text, size) <= maxW) return text;
-    let t = text;
-    while (t.length > 1 && textW(t + '…', size) > maxW) t = t.slice(0, -1);
-    return t + '…';
-  }
 
   // 이름(직급) 줄 + 별 줄 — 두 줄을 넘지 않게 합니다
   function unitLines(u, showStar) {
